@@ -143,6 +143,13 @@ class NotFoundLog {
 	}
 
 	/**
+	 * Unschedule the cleanup event on plugin deactivation.
+	 */
+	public static function deactivate() {
+		wp_clear_scheduled_hook( 'wpt_404_log_cleanup' );
+	}
+
+	/**
 	 * Schedule the daily cleanup cron event.
 	 */
 	public function schedule_cleanup() {
@@ -178,13 +185,14 @@ class NotFoundLog {
 			return;
 		}
 
-		$path = self::normalize_path( isset( $_SERVER['REQUEST_URI'] ) ? $_SERVER['REQUEST_URI'] : '' );
+		// WordPress slashes $_SERVER, which would store o'neill as o\'neill.
+		$path = self::normalize_path( isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '' );
 
 		if ( '' === $path || self::is_ignored( $path ) ) {
 			return;
 		}
 
-		$referrer = isset( $_SERVER['HTTP_REFERER'] ) ? self::normalize_referrer( $_SERVER['HTTP_REFERER'] ) : '';
+		$referrer = isset( $_SERVER['HTTP_REFERER'] ) ? self::normalize_referrer( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : '';
 
 		// Covers sites updated without an admin visit, which is when admin_init would create it.
 		$this->maybe_create_table();
@@ -192,30 +200,59 @@ class NotFoundLog {
 		global $wpdb;
 
 		$table_name = self::get_table_name();
+		$blog_id    = get_current_blog_id();
+		$log_date   = current_time( 'Y-m-d' );
+		$url_hash   = md5( $path );
 		$now        = current_time( 'mysql', true );
 
-		// Values are repeated rather than using VALUES(), which MySQL 8 deprecates.
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Upsert has no API equivalent; table name is built from $wpdb->base_prefix.
-		$wpdb->query(
+		// cleanup() only caps rows once a day, so a scan of unique URLs could otherwise grow the table without limit until it runs.
+		$today_rows = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"INSERT INTO {$table_name} (blog_id, log_date, url_hash, path, referrer, hits, last_seen)
-				VALUES (%d, %s, %s, %s, %s, 1, %s)
-				ON DUPLICATE KEY UPDATE
-					hits = hits + 1,
-					last_seen = %s,
-					referrer = IF(%s = '', referrer, %s)",
-				get_current_blog_id(),
-				current_time( 'Y-m-d' ),
-				md5( $path ),
-				$path,
-				$referrer,
-				$now,
-				$now,
-				$referrer,
-				$referrer
+				"SELECT COUNT(*) FROM {$table_name} WHERE blog_id = %d AND log_date = %s",
+				$blog_id,
+				$log_date
 			)
 		);
+
+		if ( $today_rows >= self::MAX_ROWS_PER_SITE ) {
+			$result = $wpdb->query(
+				$wpdb->prepare(
+					"UPDATE {$table_name} SET hits = hits + 1, last_seen = %s WHERE blog_id = %d AND url_hash = %s AND log_date = %s",
+					$now,
+					$blog_id,
+					$url_hash,
+					$log_date
+				)
+			);
+		} else {
+			// Values are repeated rather than using VALUES(), which MySQL 8 deprecates.
+			$result = $wpdb->query(
+				$wpdb->prepare(
+					"INSERT INTO {$table_name} (blog_id, log_date, url_hash, path, referrer, hits, last_seen)
+					VALUES (%d, %s, %s, %s, %s, 1, %s)
+					ON DUPLICATE KEY UPDATE
+						hits = hits + 1,
+						last_seen = %s,
+						referrer = IF(%s = '', referrer, %s)",
+					$blog_id,
+					$log_date,
+					$url_hash,
+					$path,
+					$referrer,
+					$now,
+					$now,
+					$referrer,
+					$referrer
+				)
+			);
+		}
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		// A database copied without this table keeps the version option, so let the next request recreate it.
+		if ( false === $result ) {
+			delete_site_option( self::DB_VERSION_OPTION );
+		}
 	}
 
 	/**
@@ -412,6 +449,11 @@ class NotFoundLog {
 			ARRAY_A
 		);
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		// The table can be missing even though the version option says it's ready.
+		if ( ! is_array( $totals ) ) {
+			return $report;
+		}
 
 		$report['total_urls'] = (int) $totals['urls'];
 		$report['total_hits'] = (int) $totals['hits'];

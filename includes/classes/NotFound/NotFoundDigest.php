@@ -57,6 +57,13 @@ class NotFoundDigest {
 	}
 
 	/**
+	 * Unschedule the report on plugin deactivation.
+	 */
+	public static function deactivate() {
+		wp_clear_scheduled_hook( self::CRON_HOOK );
+	}
+
+	/**
 	 * Schedule the next send for site-local midnight.
 	 */
 	public function schedule() {

@@ -136,6 +136,16 @@ class NotFoundAdmin {
 	}
 
 	/**
+	 * Shorten long paths for display; logged paths run up to 2,048 characters.
+	 *
+	 * @param string $text Text to shorten.
+	 * @return string
+	 */
+	private function shorten( $text ) {
+		return mb_strlen( $text ) > 120 ? mb_substr( $text, 0, 120 ) . '…' : $text;
+	}
+
+	/**
 	 * Render the logged 404s under the 404 Monitoring tab.
 	 *
 	 * @param string $tab Current settings tab.
@@ -257,7 +267,8 @@ class NotFoundAdmin {
 				<?php foreach ( $report['urls'] as $row ) : ?>
 					<tr>
 						<td class="column-url">
-							<a href="<?php echo esc_url( $row['url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( NotFoundDigest::get_display_path( $row['path'] ) ); ?></a>
+							<?php $display_path = NotFoundDigest::get_display_path( $row['path'] ); ?>
+							<a href="<?php echo esc_url( $row['url'] ); ?>" title="<?php echo esc_attr( $display_path ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $this->shorten( $display_path ) ); ?></a>
 						</td>
 						<td class="column-hits"><?php echo esc_html( number_format_i18n( $row['hits'] ) ); ?></td>
 						<td class="column-referrer">
@@ -265,7 +276,7 @@ class NotFoundAdmin {
 								<span aria-hidden="true">—</span>
 								<span class="screen-reader-text"><?php esc_html_e( 'No referrer', 'wordpress-tools' ); ?></span>
 							<?php else : ?>
-								<a href="<?php echo esc_url( $row['referrer'] ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( NotFoundDigest::get_referrer_label( $row ) ); ?></a>
+								<a href="<?php echo esc_url( $row['referrer'] ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $this->shorten( NotFoundDigest::get_referrer_label( $row ) ) ); ?></a>
 								<br />
 								<span class="description">
 									<?php

@@ -85,7 +85,7 @@ The environment type is automatically detected based on domain or can be set via
 
 ## 404 Monitoring
 
-Every front-end 404 is counted per URL per day, along with the last page that linked to it. Rows are kept for 30 days (max 10,000 per site) in the `{base_prefix}wpt_404_log` table.
+Every front-end 404 is counted per URL per day, along with the last page that linked to it. Rows are kept for 30 days (max 10,000 per site) in the `{base_prefix}wpt_404_log` table. Once a site logs 10,000 different URLs in one day, new URLs aren't added until the next day, though hits on URLs already logged still count.
 
 - **Skipped:** non-GET requests, requests with no user agent, 404 pages served with another status (e.g. Redirection's "410 Gone" rules), and common bot probes (dotfiles like `.env`, `.php` and backup/config extensions, `wp-admin`/`wp-includes`/plugin/theme paths, `ads.txt`, `apple-touch-icon` and similar). Add your own with the `wpt_404_ignore_patterns` filter.
 - **Not stored:** IP addresses, user agents and query strings.
