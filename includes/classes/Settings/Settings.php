@@ -515,7 +515,7 @@ class Settings {
 	 */
 	protected function render_user_search_field( $setting_key, $user_ids ) {
 		$user_ids = array_filter( array_map( 'intval', (array) $user_ids ) );
-		$users    = ! empty( $user_ids ) ? get_users( [ 'include' => $user_ids ] ) : [];
+		$users    = ! empty( $user_ids ) ? get_users( self::user_query_args( [ 'include' => $user_ids ] ) ) : [];
 		?>
 		<div class="wpt-user-search" data-setting-key="<?php echo esc_attr( $setting_key ); ?>">
 			<div class="wpt-user-tags">
@@ -1171,13 +1171,32 @@ class Settings {
 		return array_map(
 			'intval',
 			get_users(
-				[
-					'include' => $ids,
-					'fields'  => 'ID',
-					'number'  => count( $ids ),
-				]
+				self::user_query_args(
+					[
+						'include' => $ids,
+						'fields'  => 'ID',
+						'number'  => count( $ids ),
+					]
+				)
 			)
 		);
+	}
+
+	/**
+	 * Add network-wide scope to get_users() args on network-activated installs.
+	 *
+	 * get_users() defaults to members of the current site, which in Network Admin
+	 * is the main site, so subsite-only users would be unsearchable and dropped on save.
+	 *
+	 * @param array $args get_users() args.
+	 * @return array
+	 */
+	private static function user_query_args( array $args ): array {
+		if ( WPT_IS_NETWORK ) {
+			$args['blog_id'] = 0;
+		}
+
+		return $args;
 	}
 
 	/**
@@ -1361,12 +1380,14 @@ class Settings {
 		$exclude = isset( $_POST['exclude'] ) ? array_filter( array_map( 'intval', (array) wp_unslash( $_POST['exclude'] ) ) ) : [];
 
 		$users = get_users(
-			[
-				'search'         => '*' . $search . '*',
-				'search_columns' => [ 'user_login', 'user_email', 'display_name', 'user_nicename' ],
-				'exclude'        => $exclude,
-				'number'         => 10,
-			]
+			self::user_query_args(
+				[
+					'search'         => '*' . $search . '*',
+					'search_columns' => [ 'user_login', 'user_email', 'display_name', 'user_nicename' ],
+					'exclude'        => $exclude,
+					'number'         => 10,
+				]
+			)
 		);
 
 		$results = array_values(

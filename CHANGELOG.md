@@ -15,6 +15,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - The `create-redirect` and `update-redirect` MCP abilities failed on every call because they wrote to columns the Redirection plugin doesn't have. They now save through Redirection itself, so new redirects get the match data Redirection needs to fire. 404/410 and other error codes are saved as error responses instead of being turned into 301s, and `hits` now shows the real hit count.
+- On network-activated multisite installs, the user lists in 829 Settings (2FA Login Exceptions, Credential Login Exceptions, plugin and theme management allow lists, WP Engine cache-clear users) only found users who belonged to the main site, and quietly dropped any other user when saving. They now search and save users from every site on the network.
 
 ## [1.16.0] - 2026-11-16
 
