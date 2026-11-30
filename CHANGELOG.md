@@ -6,6 +6,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- 829 Settings is now the first item in the admin menu instead of living under Settings, and its options are split into tabs (Login & Security, Permissions, Content, Visibility, Integrations, Updates), each with its own submenu link. Old Settings → 829 Settings links redirect to the new page.
+
+### Fixed
+
+- On single-site installs, the first save of 829 Settings reset a chosen update channel to Stable and cleared the No-Index Banner's excluded domains.
+- On network-activated multisite installs, saving 829 Settings added a backslash before quotes and backslashes, such as in excluded domains.
+
 ## [1.17.0] - 2026-11-25
 
 ### Added

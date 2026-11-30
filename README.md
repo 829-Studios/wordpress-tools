@@ -95,11 +95,11 @@ The environment type is automatically detected based on domain or can be set via
 
 1. Install dependencies: `composer install`
 2. Activate the plugin through WordPress admin or network admin (for multisite)
-3. Configure settings in **Settings → 829 Settings** (or **Network Admin → Settings → 829 Settings** for multisite)
+3. Configure settings under the top-level **829 Settings** menu (in Network Admin for network-activated multisite)
 
 ## Configuration
 
-All settings are managed through the centralized **829 Settings** page:
+All settings are managed through the **829 Settings** menu, split into tabs (Login & Security, Permissions, Content, Visibility, Integrations, Updates):
 
 - **Allow 829 Studios SSO**: Enable/disable SSO authentication
 - **Disable Comments**: Remove comment functionality site-wide
