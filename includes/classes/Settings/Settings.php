@@ -1358,13 +1358,12 @@ class Settings {
 		// Sanitize log_404s
 		$sanitized['log_404s'] = isset( $input['log_404s'] ) ? intval( $input['log_404s'] ) : 1;
 
-		// Sanitize digest_404_emails — split on newlines/commas, drop invalid addresses
-		$sanitized['digest_404_emails'] = [];
-		if ( isset( $input['digest_404_emails'] ) && is_string( $input['digest_404_emails'] ) ) {
-			$emails = preg_split( '/[\s,]+/', $input['digest_404_emails'], -1, PREG_SPLIT_NO_EMPTY );
+		// Sanitize digest_404_emails — split on newlines/commas, or an array when add_option()
+		// re-sanitizes a site's first save. Drop invalid addresses.
+		$emails = isset( $input['digest_404_emails'] ) ? $input['digest_404_emails'] : [];
+		$emails = is_string( $emails ) ? preg_split( '/[\s,]+/', $emails, -1, PREG_SPLIT_NO_EMPTY ) : array_filter( (array) $emails, 'is_string' );
 
-			$sanitized['digest_404_emails'] = array_values( array_unique( array_filter( array_map( 'sanitize_email', $emails ), 'is_email' ) ) );
-		}
+		$sanitized['digest_404_emails'] = array_values( array_unique( array_filter( array_map( 'sanitize_email', $emails ), 'is_email' ) ) );
 
 		// Sanitize wpe_cache_clear_users — drops IDs for deleted users
 		$sanitized['wpe_cache_clear_users'] = isset( $input['wpe_cache_clear_users'] )
