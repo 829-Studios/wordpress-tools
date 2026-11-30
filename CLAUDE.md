@@ -77,11 +77,15 @@ Adding a module: create the class, `use WordPressTools\Singleton`, add the `use`
 ### Settings
 All settings live in a single `wpt_settings` option, read via `Settings::get_settings()` (defaults merged in, never read the option directly). Network-activated installs use `get_site_option`; use `Utils\get_maybe_site_option()` when writing new option reads.
 
+The settings page is a top-level **829 Settings** menu with one submenu per tab. `get_tabs()` defines each tab's fields; both the single-site and network pages render from it.
+
 Adding a setting means touching **all** of these in `Settings/Settings.php`:
 1. A default in `get_settings()`
-2. `add_settings_field()` + a `*_setting_callback()` render method in `register_settings()`
-3. A branch in `sanitize_settings()` (the network save path reuses it)
-4. The field markup in `render_network_settings_page()` — the network page is rendered by hand, not by `do_settings_sections()`
+2. A `*_setting_callback()` render method
+3. An entry under the right tab in `get_tabs()` — label, callback, and the setting `keys` the field owns
+4. A branch in `sanitize_settings()` (the network save path reuses it)
+
+Each tab's form only submits its own fields, so `sanitize_settings()` keeps stored values for keys outside the submitted tab. A key missing from `keys` is never saved.
 
 ### MCP Abilities
 `MCP/MCP.php` registers abilities on `wp_abilities_api_init` (gated on the MCP Adapter and WP 6.9's Abilities API being present, plus the `enable_mcp` setting). A new ability needs a `wp_register_ability()` block with `input_schema`, `output_schema`, a `check_*_permission` callback, an `execute_callback`, and `meta.annotations`. New capabilities must also be added to `Roles::get_role_definitions()` and to the `custom_capabilities` list in `phpcs.xml`.
@@ -124,7 +128,7 @@ Plain CSS in `assets/css/`, admin-only, no preprocessor or linter. BEM-ish `wpt-
 | File/class naming | Path must mirror the namespace exactly |
 | Prefixes | `WPT_` constants, `wpt_` options/filters/actions, `829-tools` CLI/MCP |
 | Settings reads | `Settings::get_settings()`, never `get_option( 'wpt_settings' )` |
-| New setting | Default + field + sanitize + network render — all four |
+| New setting | Default + callback + `get_tabs()` entry + sanitize — all four |
 | Output | Always escaped; nonce + capability check on writes |
 | Redirects | Always `exit` after |
 | JS | IIFE scripts in `assets/js/`, CommonJS in `npm-scripts/`, braces always |
