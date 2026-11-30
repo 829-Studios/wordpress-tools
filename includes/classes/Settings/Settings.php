@@ -26,17 +26,23 @@ class Settings {
 	use Singleton;
 
 	/**
+	 * Slug of the top-level menu page, which is also the first tab.
+	 */
+	const PAGE_SLUG = 'wpt-829-settings';
+
+	/**
 	 * Setup module
 	 *
 	 * @since 1.0
 	 */
 	public function setup() {
+		add_action( 'admin_init', [ $this, 'register_settings' ] );
+
 		if ( WPT_IS_NETWORK ) {
-			add_action( 'network_admin_menu', [ $this, 'register_network_settings_page' ] );
+			add_action( 'network_admin_menu', [ $this, 'register_settings_pages' ] );
 			add_action( 'network_admin_edit_wpt_829_settings', [ $this, 'save_network_settings' ] );
 		} else {
-			add_action( 'admin_init', [ $this, 'register_settings' ] );
-			add_action( 'admin_menu', [ $this, 'register_settings_page' ] );
+			add_action( 'admin_menu', [ $this, 'register_settings_pages' ] );
 		}
 
 		add_action( 'admin_post_wpt_regenerate_api_key', [ $this, 'handle_api_key_regenerate' ] );
@@ -168,47 +174,286 @@ class Settings {
 	}
 
 	/**
-	 * Register the network settings page.
+	 * Settings tabs, each with the fields it renders and the setting keys those fields own.
+	 *
+	 * @return array
 	 */
-	public function register_network_settings_page() {
-		// Only show menu if user can access settings
-		if ( ! $this->can_access_settings() ) {
-			return;
+	protected function get_tabs() {
+		$tabs = [
+			'security'     => [
+				'title'  => __( 'Login & Security', 'wordpress-tools' ),
+				'fields' => [
+					'allow_sso'                     => [
+						'label'    => __( 'Allow 829 Studios SSO', 'wordpress-tools' ),
+						'callback' => 'sso_setting_callback',
+						'keys'     => [ 'allow_sso' ],
+					],
+					'restrict_829_credential_login' => [
+						'label'    => __( 'Restrict 829 Credential Login', 'wordpress-tools' ),
+						'callback' => 'restrict_829_credential_login_setting_callback',
+						'keys'     => [ 'restrict_829_credential_login', 'credential_login_allow_list' ],
+					],
+					'two_factor_allow_list'         => [
+						'label'    => __( 'External Email Users', 'wordpress-tools' ),
+						'callback' => 'two_factor_allow_list_setting_callback',
+						'keys'     => [ 'two_factor_allow_list' ],
+					],
+					'require_strong_passwords'      => [
+						'label'    => __( 'Require Strong Passwords', 'wordpress-tools' ),
+						'callback' => 'passwords_setting_callback',
+						'keys'     => [ 'require_strong_passwords' ],
+					],
+					'limit_login'                   => [
+						'label'    => __( 'Limit Login Attempts', 'wordpress-tools' ),
+						'callback' => 'limit_login_setting_callback',
+						'keys'     => [ 'limit_login' ],
+					],
+					'restrict_rest_api'             => [
+						'label'    => __( 'REST API Availability', 'wordpress-tools' ),
+						'callback' => 'restrict_rest_api_setting_callback',
+						'keys'     => [ 'restrict_rest_api' ],
+					],
+				],
+			],
+			'permissions'  => [
+				'title'  => __( 'Permissions', 'wordpress-tools' ),
+				'fields' => [
+					'restrict_plugin_management' => [
+						'label'    => __( 'Restrict Plugin Management', 'wordpress-tools' ),
+						'callback' => 'restrict_plugin_management_setting_callback',
+						'keys'     => [ 'restrict_plugin_management', 'plugin_management_allow_list' ],
+					],
+					'restrict_theme_management'  => [
+						'label'    => __( 'Restrict Theme Management', 'wordpress-tools' ),
+						'callback' => 'restrict_theme_management_setting_callback',
+						'keys'     => [ 'restrict_theme_management', 'theme_management_allow_list' ],
+					],
+					'protect_829_admin_roles'    => [
+						'label'    => __( 'Protect 829 Admin Roles', 'wordpress-tools' ),
+						'callback' => 'protect_829_admin_roles_setting_callback',
+						'keys'     => [ 'protect_829_admin_roles' ],
+					],
+					'wpe_cache_clear_users'      => [
+						'label'    => __( 'WPE Cache Clear Management', 'wordpress-tools' ),
+						'callback' => 'wpe_cache_clear_users_setting_callback',
+						'keys'     => [ 'wpe_cache_clear_users' ],
+					],
+				],
+			],
+			'content'      => [
+				'title'  => __( 'Content', 'wordpress-tools' ),
+				'fields' => [
+					'disable_comments' => [
+						'label'    => __( 'Disable Comments', 'wordpress-tools' ),
+						'callback' => 'comments_setting_callback',
+						'keys'     => [ 'disable_comments' ],
+					],
+					'password_protect' => [
+						'label'    => __( 'Enable Password Protected Content', 'wordpress-tools' ),
+						'callback' => 'password_protect_setting_callback',
+						'keys'     => [ 'password_protect' ],
+					],
+				],
+			],
+			'visibility'   => [
+				'title'  => __( 'Visibility', 'wordpress-tools' ),
+				'fields' => [
+					'require_login'  => [
+						'label'    => __( 'Require Login to View Site', 'wordpress-tools' ),
+						'callback' => 'require_login_setting_callback',
+						'keys'     => [ 'require_login' ],
+					],
+					'noindex_status' => [
+						'label'    => __( 'Force No-Index on Staging/Dev', 'wordpress-tools' ),
+						'callback' => 'noindex_status_setting_callback',
+						'keys'     => [],
+					],
+					'noindex_banner' => [
+						'label'    => __( 'No-Index Banner', 'wordpress-tools' ),
+						'callback' => 'noindex_banner_setting_callback',
+						'keys'     => [ 'noindex_banner_enabled', 'noindex_banner_excluded_domains' ],
+					],
+				],
+			],
+			'integrations' => [
+				'title'  => __( 'Integrations', 'wordpress-tools' ),
+				'fields' => [
+					'enable_mcp'        => [
+						'label'    => __( 'Enable MCP', 'wordpress-tools' ),
+						'callback' => 'mcp_setting_callback',
+						'keys'     => [ 'enable_mcp' ],
+					],
+					'dashboard_api_key' => [
+						'label'    => __( 'Dashboard Read API Key', 'wordpress-tools' ),
+						'callback' => 'api_key_setting_callback',
+						'keys'     => [],
+					],
+				],
+			],
+			'updates'      => [
+				'title'  => __( 'Updates', 'wordpress-tools' ),
+				'fields' => [
+					'update_channel' => [
+						'label'    => __( 'Plugin Update Channel', 'wordpress-tools' ),
+						'callback' => 'update_channel_setting_callback',
+						'keys'     => [ 'update_channel' ],
+					],
+				],
+			],
+		];
+
+		if ( ! WPT_IS_WPE && ! is_local_environment() ) {
+			unset( $tabs['permissions']['fields']['wpe_cache_clear_users'] );
 		}
 
-		add_submenu_page(
-			'settings.php',
-			esc_html__( '829 Settings', 'wordpress-tools' ),
-			esc_html__( '829 Settings', 'wordpress-tools' ),
-			'manage_network_options',
-			'wpt-829-settings',
-			[ $this, 'render_network_settings_page' ]
+		return $tabs;
+	}
+
+	/**
+	 * Admin page slug for a tab. The first tab uses the top-level slug.
+	 *
+	 * @param string $tab Tab key.
+	 * @return string
+	 */
+	protected function get_page_slug( $tab ) {
+		return array_key_first( $this->get_tabs() ) === $tab ? self::PAGE_SLUG : self::PAGE_SLUG . '-' . $tab;
+	}
+
+	/**
+	 * Admin URL for a tab.
+	 *
+	 * @param string $tab Tab key.
+	 * @return string
+	 */
+	protected function get_tab_url( $tab ) {
+		return add_query_arg(
+			'page',
+			$this->get_page_slug( $tab ),
+			WPT_IS_NETWORK ? network_admin_url( 'admin.php' ) : admin_url( 'admin.php' )
 		);
 	}
 
 	/**
-	 * Register the settings page.
+	 * Tab for the current admin page, falling back to the first tab.
+	 *
+	 * @return string
 	 */
-	public function register_settings_page() {
+	protected function get_current_tab() {
+		$tabs = $this->get_tabs();
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+		foreach ( array_keys( $tabs ) as $tab ) {
+			if ( $this->get_page_slug( $tab ) === $page ) {
+				return $tab;
+			}
+		}
+
+		return array_key_first( $tabs );
+	}
+
+	/**
+	 * Register the top-level settings menu with one submenu per tab.
+	 */
+	public function register_settings_pages() {
 		// Only show menu if user can access settings
 		if ( ! $this->can_access_settings() ) {
 			return;
 		}
 
-		add_options_page(
+		$capability = WPT_IS_NETWORK ? 'manage_network_options' : 'manage_options';
+
+		add_menu_page(
 			esc_html__( '829 Settings', 'wordpress-tools' ),
 			esc_html__( '829 Settings', 'wordpress-tools' ),
-			'manage_options',
-			'wpt-829-settings',
-			[ $this, 'render_settings_page' ]
+			$capability,
+			self::PAGE_SLUG,
+			[ $this, 'render_settings_page' ],
+			$this->get_menu_icon(),
+			1
 		);
+
+		foreach ( $this->get_tabs() as $tab => $config ) {
+			add_submenu_page(
+				self::PAGE_SLUG,
+				/* translators: %s: settings tab name */
+				esc_html( sprintf( __( '%s ‹ 829 Settings', 'wordpress-tools' ), $config['title'] ) ),
+				esc_html( $config['title'] ),
+				$capability,
+				$this->get_page_slug( $tab ),
+				[ $this, 'render_settings_page' ]
+			);
+		}
+
+		$this->maybe_redirect_legacy_url();
+	}
+
+	/**
+	 * Send bookmarks of the old Settings → 829 Settings URL to the new page.
+	 */
+	protected function maybe_redirect_legacy_url() {
+		global $pagenow;
+
+		$legacy_parent = WPT_IS_NETWORK ? 'settings.php' : 'options-general.php';
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( $legacy_parent !== $pagenow || ! isset( $_GET['page'] ) || self::PAGE_SLUG !== $_GET['page'] ) {
+			return;
+		}
+
+		wp_safe_redirect( $this->get_tab_url( array_key_first( $this->get_tabs() ) ) );
+		exit;
+	}
+
+	/**
+	 * 829 logo as a data URI menu icon; WP recolors it to match the admin color scheme.
+	 *
+	 * @return string
+	 */
+	protected function get_menu_icon() {
+		$svg = file_get_contents( WPT_PLUGIN_DIR . 'assets/svg/logo.svg' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+
+		if ( ! $svg ) {
+			return 'dashicons-admin-generic';
+		}
+
+		// Core's svg-painter only recolors existing fill attributes.
+		$svg = preg_replace( '/<svg\b/', '<svg fill="black"', $svg, 1 );
+
+		return 'data:image/svg+xml;base64,' . base64_encode( $svg ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 	}
 
 	/**
 	 * Register settings.
 	 */
 	public function register_settings() {
-		// Register all settings as a single option
+		// Network saves go through save_network_settings(); registering there would
+		// re-run sanitize_settings() on every update_site_option().
+		if ( ! WPT_IS_NETWORK ) {
+			$this->register_setting();
+		}
+
+		foreach ( $this->get_tabs() as $tab => $config ) {
+			$page    = $this->get_page_slug( $tab );
+			$section = 'wpt_829_' . $tab . '_section';
+
+			add_settings_section( $section, '', '__return_false', $page );
+
+			foreach ( $config['fields'] as $id => $field ) {
+				add_settings_field(
+					'wpt_' . $id,
+					esc_html( $field['label'] ),
+					[ $this, $field['callback'] ],
+					$page,
+					$section
+				);
+			}
+		}
+	}
+
+	/**
+	 * Register the single wpt_settings option with the Settings API.
+	 */
+	protected function register_setting() {
 		register_setting(
 			'wpt_829_settings',
 			'wpt_settings',
@@ -239,184 +484,6 @@ class Settings {
 				],
 			]
 		);
-
-		add_settings_section(
-			'wpt_829_general_section',
-			esc_html__( 'General Settings', 'wordpress-tools' ),
-			[ $this, 'general_section_callback' ],
-			'wpt-829-settings'
-		);
-
-		// SSO setting field
-		add_settings_field(
-			'wpt_allow_sso',
-			esc_html__( 'Allow 829 Studios SSO', 'wordpress-tools' ),
-			[ $this, 'sso_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// Restrict 829 Credential Login setting field
-		add_settings_field(
-			'wpt_restrict_829_credential_login',
-			esc_html__( 'Restrict 829 Credential Login', 'wordpress-tools' ),
-			[ $this, 'restrict_829_credential_login_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// External Email Users (2FA login exceptions) setting field
-		add_settings_field(
-			'wpt_two_factor_allow_list',
-			esc_html__( 'External Email Users', 'wordpress-tools' ),
-			[ $this, 'two_factor_allow_list_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// Comments setting field
-		add_settings_field(
-			'wpt_disable_comments',
-			esc_html__( 'Disable Comments', 'wordpress-tools' ),
-			[ $this, 'comments_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// Strong Passwords setting field
-		add_settings_field(
-			'wpt_require_strong_passwords',
-			esc_html__( 'Require Strong Passwords', 'wordpress-tools' ),
-			[ $this, 'passwords_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// Password Protected Content setting field
-		add_settings_field(
-			'wpt_password_protect',
-			esc_html__( 'Enable Password Protected Content', 'wordpress-tools' ),
-			[ $this, 'password_protect_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// Restrict Plugin Management setting field
-		add_settings_field(
-			'wpt_restrict_plugin_management',
-			esc_html__( 'Restrict Plugin Management', 'wordpress-tools' ),
-			[ $this, 'restrict_plugin_management_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// Restrict Theme Management setting field
-		add_settings_field(
-			'wpt_restrict_theme_management',
-			esc_html__( 'Restrict Theme Management', 'wordpress-tools' ),
-			[ $this, 'restrict_theme_management_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// Protect 829 Admin Roles setting field
-		add_settings_field(
-			'wpt_protect_829_admin_roles',
-			esc_html__( 'Protect 829 Admin Roles', 'wordpress-tools' ),
-			[ $this, 'protect_829_admin_roles_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// WPE Cache Clear Users setting field
-		if ( WPT_IS_WPE || is_local_environment() ) {
-			add_settings_field(
-				'wpt_wpe_cache_clear_users',
-				esc_html__( 'WPE Cache Clear Management', 'wordpress-tools' ),
-				[ $this, 'wpe_cache_clear_users_setting_callback' ],
-				'wpt-829-settings',
-				'wpt_829_general_section'
-			);
-		}
-
-		// REST API Restriction setting field
-		add_settings_field(
-			'wpt_restrict_rest_api',
-			esc_html__( 'REST API Availability', 'wordpress-tools' ),
-			[ $this, 'restrict_rest_api_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// Limit Login Attempts setting field
-		add_settings_field(
-			'wpt_limit_login',
-			esc_html__( 'Limit Login Attempts', 'wordpress-tools' ),
-			[ $this, 'limit_login_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// MCP setting field
-		add_settings_field(
-			'wpt_enable_mcp',
-			esc_html__( 'Enable MCP', 'wordpress-tools' ),
-			[ $this, 'mcp_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// Force No-Index on Staging/Dev setting field
-		add_settings_field(
-			'wpt_noindex_status',
-			esc_html__( 'Force No-Index on Staging/Dev', 'wordpress-tools' ),
-			[ $this, 'noindex_status_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// Require Login setting field
-		add_settings_field(
-			'wpt_require_login',
-			esc_html__( 'Require Login to View Site', 'wordpress-tools' ),
-			[ $this, 'require_login_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// Update Channel setting field
-		add_settings_field(
-			'wpt_update_channel',
-			esc_html__( 'Plugin Update Channel', 'wordpress-tools' ),
-			[ $this, 'update_channel_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// No-Index Banner setting field
-		add_settings_field(
-			'wpt_noindex_banner',
-			esc_html__( 'No-Index Banner', 'wordpress-tools' ),
-			[ $this, 'noindex_banner_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-
-		// API Key setting field
-		add_settings_field(
-			'wpt_dashboard_api_key',
-			esc_html__( 'Dashboard Read API Key', 'wordpress-tools' ),
-			[ $this, 'api_key_setting_callback' ],
-			'wpt-829-settings',
-			'wpt_829_general_section'
-		);
-	}
-
-	/**
-	 * General section callback.
-	 */
-	public function general_section_callback() {
-		echo '<p>' . esc_html__( 'Configure 829 Studios settings.', 'wordpress-tools' ) . '</p>';
 	}
 
 	/**
@@ -1124,15 +1191,11 @@ class Settings {
 			update_option( 'wpt_dashboard_api_key', $key );
 		}
 
-		$redirect = WPT_IS_NETWORK
-			? add_query_arg(
-				[
-					'page'    => 'wpt-829-settings',
-					'updated' => 'true',
-				],
-				network_admin_url( 'settings.php' )
-			)
-			: admin_url( 'options-general.php?page=wpt-829-settings' );
+		$redirect = $this->get_tab_url( 'integrations' );
+
+		if ( WPT_IS_NETWORK ) {
+			$redirect = add_query_arg( 'updated', 'true', $redirect );
+		}
 
 		wp_safe_redirect( $redirect );
 		exit;
@@ -1263,6 +1326,9 @@ class Settings {
 			}
 
 			$sanitized['update_channel'] = Updates::sanitize_channel( $channel_type );
+		} elseif ( isset( $input['update_channel'] ) ) {
+			// On a site's first save, add_option() re-sanitizes the already-combined value.
+			$sanitized['update_channel'] = Updates::sanitize_channel( $input['update_channel'] );
 		} else {
 			$current_settings            = self::get_settings();
 			$sanitized['update_channel'] = Updates::sanitize_channel( $current_settings['update_channel'] );
@@ -1279,15 +1345,29 @@ class Settings {
 		// Sanitize noindex_banner_enabled
 		$sanitized['noindex_banner_enabled'] = isset( $input['noindex_banner_enabled'] ) ? intval( $input['noindex_banner_enabled'] ) : 1;
 
-		// Sanitize noindex_banner_excluded_domains — split textarea by newlines, trim, drop empties
-		if ( isset( $input['noindex_banner_excluded_domains'] ) && is_string( $input['noindex_banner_excluded_domains'] ) ) {
-			$sanitized['noindex_banner_excluded_domains'] = array_values(
-				array_filter(
-					array_map( 'sanitize_text_field', array_map( 'trim', explode( "\n", $input['noindex_banner_excluded_domains'] ) ) )
-				)
-			);
-		} else {
-			$sanitized['noindex_banner_excluded_domains'] = [];
+		// Sanitize noindex_banner_excluded_domains — one per line from the textarea, or an
+		// array when add_option() re-sanitizes a site's first save. Trim and drop empties.
+		$domains = isset( $input['noindex_banner_excluded_domains'] ) ? $input['noindex_banner_excluded_domains'] : [];
+		$domains = is_string( $domains ) ? explode( "\n", $domains ) : array_filter( (array) $domains, 'is_string' );
+
+		$sanitized['noindex_banner_excluded_domains'] = array_values(
+			array_filter( array_map( 'sanitize_text_field', array_map( 'trim', $domains ) ) )
+		);
+
+		// Each tab's form only submits its own fields, so keep the stored values for every other tab.
+		$tabs = $this->get_tabs();
+		$tab  = isset( $input['_tab'] ) ? sanitize_key( $input['_tab'] ) : '';
+
+		if ( isset( $tabs[ $tab ] ) ) {
+			$merged = array_intersect_key( self::get_settings(), $sanitized );
+
+			foreach ( $tabs[ $tab ]['fields'] as $field ) {
+				foreach ( $field['keys'] as $key ) {
+					$merged[ $key ] = $sanitized[ $key ];
+				}
+			}
+
+			return $merged;
 		}
 
 		return $sanitized;
@@ -1430,7 +1510,7 @@ class Settings {
 		check_admin_referer( 'wpt_829_settings-options' );
 
 		// Get settings from POST data
-		$input = isset( $_POST['wpt_settings'] ) ? $_POST['wpt_settings'] : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$input = isset( $_POST['wpt_settings'] ) ? wp_unslash( $_POST['wpt_settings'] ) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
 		// Sanitize all settings
 		$sanitized_settings = $this->sanitize_settings( $input );
@@ -1438,327 +1518,21 @@ class Settings {
 		// Save settings as a single option
 		update_site_option( 'wpt_settings', $sanitized_settings );
 
-		wp_safe_redirect(
-			add_query_arg(
-				[
-					'page'    => 'wpt-829-settings',
-					'updated' => 'true',
-				],
-				network_admin_url( 'settings.php' )
-			)
-		);
+		$tab = isset( $input['_tab'] ) ? sanitize_key( $input['_tab'] ) : '';
+
+		if ( ! array_key_exists( $tab, $this->get_tabs() ) ) {
+			$tab = array_key_first( $this->get_tabs() );
+		}
+
+		wp_safe_redirect( add_query_arg( 'updated', 'true', $this->get_tab_url( $tab ) ) );
 		exit;
 	}
 
 	/**
-	 * Render the network settings page.
-	 */
-	public function render_network_settings_page() {
-		if ( ! current_user_can( 'manage_network_options' ) ) {
-			return;
-		}
-
-		// Check if user can access 829 Settings
-		if ( ! $this->can_access_settings() ) {
-			wp_die( esc_html__( 'You do not have permission to access this page.', 'wordpress-tools' ) );
-		}
-
-		$settings                      = self::get_settings();
-		$allow_sso                     = $settings['allow_sso'];
-		$restrict_829_credential_login = $settings['restrict_829_credential_login'];
-		$credential_login_allow_list   = isset( $settings['credential_login_allow_list'] ) ? $settings['credential_login_allow_list'] : [];
-		$two_factor_allow_list         = isset( $settings['two_factor_allow_list'] ) ? $settings['two_factor_allow_list'] : [];
-		$disable_comments              = $settings['disable_comments'];
-		$require_strong_passwords      = $settings['require_strong_passwords'];
-		$password_protect              = $settings['password_protect'];
-		$restrict_plugin_management    = $settings['restrict_plugin_management'];
-		$plugin_management_allow_list  = isset( $settings['plugin_management_allow_list'] ) ? $settings['plugin_management_allow_list'] : [];
-		$restrict_theme_management     = $settings['restrict_theme_management'];
-		$theme_management_allow_list   = isset( $settings['theme_management_allow_list'] ) ? $settings['theme_management_allow_list'] : [];
-		$restrict_rest_api             = $settings['restrict_rest_api'];
-		$limit_login                   = $settings['limit_login'];
-		$enable_mcp                    = $settings['enable_mcp'];
-		$attempt_limit                 = defined( 'WPT_LOGIN_ATTEMPT_LIMIT' ) ? WPT_LOGIN_ATTEMPT_LIMIT : 10;
-		$lockout_minutes               = defined( 'WPT_LOGIN_LOCKOUT_DURATION' ) ? ceil( WPT_LOGIN_LOCKOUT_DURATION / 60 ) : 15;
-		$is_disabled                   = defined( 'WPT_DISABLE_COMMENTS' ) || has_filter( 'wpt_disable_comments' );
-		?>
-		<div class="wrap">
-			<h1><?php echo esc_html( get_admin_page_title() . ' — v' . WPT_VERSION ); ?></h1>
-
-			<?php
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			if ( isset( $_GET['updated'] ) ) :
-				?>
-
-				<div class="notice notice-success is-dismissible">
-					<p><?php esc_html_e( 'Settings saved.', 'wordpress-tools' ); ?></p>
-				</div>
-			<?php endif; ?>
-
-			<form method="post" action="<?php echo esc_url( network_admin_url( 'edit.php?action=wpt_829_settings' ) ); ?>">
-				<?php wp_nonce_field( 'wpt_829_settings-options' ); ?>
-
-				<table class="form-table" role="presentation">
-					<tbody>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Allow 829 Studios SSO', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<fieldset>
-									<input id="wpt-allow-sso-yes" name="wpt_settings[allow_sso]" type="radio" value="1"<?php checked( 1, $allow_sso ); ?> />
-									<label for="wpt-allow-sso-yes">
-										<?php esc_html_e( 'Yes', 'wordpress-tools' ); ?>
-									</label><br>
-
-									<input id="wpt-allow-sso-no" name="wpt_settings[allow_sso]" type="radio" value="0"<?php checked( 0, $allow_sso ); ?> />
-									<label for="wpt-allow-sso-no">
-										<?php esc_html_e( 'No', 'wordpress-tools' ); ?>
-									</label>
-									<p class="description"><?php esc_html_e( 'This allows members of 829 Studios to log in via SSO. This is extremely important to streamline maintenance of your website.', 'wordpress-tools' ); ?></p>
-								</fieldset>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Restrict 829 Credential Login', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<?php $this->render_credential_login_restriction_field( $restrict_829_credential_login, $credential_login_allow_list ); ?>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'External Email Users', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<?php $this->render_two_factor_allow_list_field( $two_factor_allow_list ); ?>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Disable Comments', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<fieldset>
-									<input id="wpt-disable-comments-yes" name="wpt_settings[disable_comments]" type="radio" value="1"<?php checked( 1, $disable_comments ); ?><?php disabled( $is_disabled ); ?> />
-									<label for="wpt-disable-comments-yes">
-										<?php esc_html_e( 'Yes', 'wordpress-tools' ); ?>
-									</label><br>
-
-									<input id="wpt-disable-comments-no" name="wpt_settings[disable_comments]" type="radio" value="0"<?php checked( 0, $disable_comments ); ?><?php disabled( $is_disabled ); ?> />
-									<label for="wpt-disable-comments-no">
-										<?php esc_html_e( 'No', 'wordpress-tools' ); ?>
-									</label>
-									<p class="description"><?php esc_html_e( 'This will remove all the comments related UI from the admin and frontend.', 'wordpress-tools' ); ?></p>
-								</fieldset>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Require Strong Passwords', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<fieldset>
-									<input id="wpt-require-strong-passwords-yes" name="wpt_settings[require_strong_passwords]" type="radio" value="1"<?php checked( 1, $require_strong_passwords ); ?> />
-									<label for="wpt-require-strong-passwords-yes">
-										<?php esc_html_e( 'Yes', 'wordpress-tools' ); ?>
-									</label><br>
-
-									<input id="wpt-require-strong-passwords-no" name="wpt_settings[require_strong_passwords]" type="radio" value="0"<?php checked( 0, $require_strong_passwords ); ?> />
-									<label for="wpt-require-strong-passwords-no">
-										<?php esc_html_e( 'No', 'wordpress-tools' ); ?>
-									</label>
-									<p class="description"><?php esc_html_e( 'Require all users to use strong passwords.', 'wordpress-tools' ); ?></p>
-								</fieldset>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Enable Password Protected Content', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<fieldset>
-									<input id="wpt-password-protect" name="wpt_settings[password_protect]" type="checkbox" value="1"<?php checked( 1, $password_protect ); ?> />
-									<label for="wpt-password-protect">
-										<?php esc_html_e( 'Enable password protected content', 'wordpress-tools' ); ?>
-									</label>
-									<p class="description"><?php esc_html_e( 'Enables password protected content. WordPress default password protected post functionality is insecure and does not work with page caching.', 'wordpress-tools' ); ?></p>
-								</fieldset>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Restrict Plugin Management', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<?php $this->render_plugin_management_restriction_field( $restrict_plugin_management, $plugin_management_allow_list ); ?>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Restrict Theme Management', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<?php $this->render_theme_management_restriction_field( $restrict_theme_management, $theme_management_allow_list ); ?>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Protect 829 Admin Roles', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<?php $this->render_protect_829_admin_roles_field( (int) $settings['protect_829_admin_roles'] ); ?>
-							</td>
-						</tr>
-						<?php if ( WPT_IS_WPE || is_local_environment() ) : ?>
-							<tr>
-								<th scope="row">
-									<?php esc_html_e( 'WPE Cache Clear Management', 'wordpress-tools' ); ?>
-								</th>
-								<td>
-									<?php $this->render_wpe_cache_clear_users_field( ! empty( $settings['wpe_cache_clear_users'] ) ? (array) $settings['wpe_cache_clear_users'] : [] ); ?>
-								</td>
-							</tr>
-						<?php endif; ?>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'REST API Availability', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<fieldset>
-									<p>
-										<input id="wpt-restrict-rest-api-all" name="wpt_settings[restrict_rest_api]" type="radio" value="all"<?php checked( $restrict_rest_api, 'all' ); ?> />
-										<label for="wpt-restrict-rest-api-all">
-											<?php esc_html_e( 'Restrict all access to authenticated users', 'wordpress-tools' ); ?>
-										</label>
-									</p>
-									<p>
-										<input id="wpt-restrict-rest-api-users" name="wpt_settings[restrict_rest_api]" type="radio" value="users"<?php checked( $restrict_rest_api, 'users' ); ?> />
-										<label for="wpt-restrict-rest-api-users">
-											<?php
-												echo wp_kses_post(
-													sprintf(
-														// translators: %s is a link to the developer reference for the users endpoint
-														__( "Restrict access to the <code><a href='%s'>users</a></code> endpoint to authenticated users", 'wordpress-tools' ),
-														esc_url( 'https://developer.wordpress.org/rest-api/reference/users/' )
-													)
-												);
-											?>
-										</label>
-									</p>
-									<p>
-										<input id="wpt-restrict-rest-api-none" name="wpt_settings[restrict_rest_api]" type="radio" value="none"<?php checked( $restrict_rest_api, 'none' ); ?> />
-										<label for="wpt-restrict-rest-api-none">
-											<?php esc_html_e( 'Publicly accessible', 'wordpress-tools' ); ?>
-										</label>
-									</p>
-								</fieldset>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Limit Login Attempts', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<fieldset>
-									<input id="wpt-limit-login-yes" name="wpt_settings[limit_login]" type="radio" value="1"<?php checked( 1, $limit_login ); ?> />
-									<label for="wpt-limit-login-yes">
-										<?php esc_html_e( 'Yes', 'wordpress-tools' ); ?>
-									</label><br>
-
-									<input id="wpt-limit-login-no" name="wpt_settings[limit_login]" type="radio" value="0"<?php checked( 0, $limit_login ); ?> />
-									<label for="wpt-limit-login-no">
-										<?php esc_html_e( 'No', 'wordpress-tools' ); ?>
-									</label>
-									<p class="description">
-										<?php
-											echo esc_html(
-												sprintf(
-													/* translators: 1: attempt limit, 2: lockout minutes */
-													__( 'Limits login attempts to %1$d per IP address within 5 minutes. After %1$d failed attempts, the IP is locked out for %2$d minutes.', 'wordpress-tools' ),
-													$attempt_limit,
-													$lockout_minutes
-												)
-											);
-										?>
-									</p>
-								</fieldset>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Enable MCP', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<fieldset>
-									<input id="wpt-enable-mcp-yes" name="wpt_settings[enable_mcp]" type="radio" value="1"<?php checked( 1, $enable_mcp ); ?> />
-									<label for="wpt-enable-mcp-yes">
-										<?php esc_html_e( 'Yes', 'wordpress-tools' ); ?>
-									</label><br>
-
-									<input id="wpt-enable-mcp-no" name="wpt_settings[enable_mcp]" type="radio" value="0"<?php checked( 0, $enable_mcp ); ?> />
-									<label for="wpt-enable-mcp-no">
-										<?php esc_html_e( 'No', 'wordpress-tools' ); ?>
-									</label>
-									<p class="description"><?php esc_html_e( 'Exposes site management tools (plugins, themes, users, system info) via the WordPress MCP Adapter.', 'wordpress-tools' ); ?></p>
-								</fieldset>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Force No-Index on Staging/Dev', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<?php $this->render_noindex_status_field(); ?>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Require Login to View Site', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<?php $this->render_require_login_field(); ?>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Plugin Update Channel', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<?php $this->render_update_channel_field(); ?>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'No-Index Banner', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<?php $this->noindex_banner_setting_callback(); ?>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row">
-								<?php esc_html_e( 'Dashboard Read API Key', 'wordpress-tools' ); ?>
-							</th>
-							<td>
-								<?php $this->api_key_setting_callback(); ?>
-							</td>
-						</tr>
-					</tbody>
-				</table>
-
-				<?php submit_button( esc_html__( 'Save Settings', 'wordpress-tools' ) ); ?>
-			</form>
-		</div>
-		<?php
-	}
-
-	/**
-	 * Render the settings page.
+	 * Render the settings page for the current tab.
 	 */
 	public function render_settings_page() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( WPT_IS_NETWORK ? 'manage_network_options' : 'manage_options' ) ) {
 			return;
 		}
 
@@ -1766,13 +1540,53 @@ class Settings {
 		if ( ! $this->can_access_settings() ) {
 			wp_die( esc_html__( 'You do not have permission to access this page.', 'wordpress-tools' ) );
 		}
+
+		$current = $this->get_current_tab();
+		$action  = WPT_IS_NETWORK ? network_admin_url( 'edit.php?action=wpt_829_settings' ) : admin_url( 'options.php' );
 		?>
 		<div class="wrap">
-			<h1><?php echo esc_html( get_admin_page_title() . ' — v' . WPT_VERSION ); ?></h1>
-			<form action="options.php" method="post">
+			<h1><?php echo esc_html( __( '829 Settings', 'wordpress-tools' ) . ' — v' . WPT_VERSION ); ?></h1>
+
+			<nav class="nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( '829 Settings sections', 'wordpress-tools' ); ?>">
+				<?php foreach ( $this->get_tabs() as $tab => $config ) : ?>
+					<a
+						href="<?php echo esc_url( $this->get_tab_url( $tab ) ); ?>"
+						class="nav-tab<?php echo $tab === $current ? ' nav-tab-active' : ''; ?>"
+						<?php echo $tab === $current ? 'aria-current="page"' : ''; ?>
+					><?php echo esc_html( $config['title'] ); ?></a>
+				<?php endforeach; ?>
+			</nav>
+
+			<?php // Core moves admin notices below this marker, so they sit under the tabs. ?>
+			<hr class="wp-header-end">
+
+			<?php
+			if ( WPT_IS_NETWORK ) {
+				// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				if ( isset( $_GET['updated'] ) ) {
+					?>
+					<div class="notice notice-success is-dismissible">
+						<p><?php esc_html_e( 'Settings saved.', 'wordpress-tools' ); ?></p>
+					</div>
+					<?php
+				}
+			} else {
+				// Core only prints these on pages under Settings.
+				settings_errors();
+			}
+			?>
+
+			<form method="post" action="<?php echo esc_url( $action ); ?>">
 				<?php
-				settings_fields( 'wpt_829_settings' );
-				do_settings_sections( 'wpt-829-settings' );
+				if ( WPT_IS_NETWORK ) {
+					wp_nonce_field( 'wpt_829_settings-options' );
+				} else {
+					settings_fields( 'wpt_829_settings' );
+				}
+				?>
+				<input type="hidden" name="wpt_settings[_tab]" value="<?php echo esc_attr( $current ); ?>" />
+				<?php
+				do_settings_sections( $this->get_page_slug( $current ) );
 				submit_button( esc_html__( 'Save Settings', 'wordpress-tools' ) );
 				?>
 			</form>
