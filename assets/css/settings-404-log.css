@@ -1,0 +1,32 @@
+.wpt-404-site {
+	margin: 8px 0;
+}
+
+.wpt-404-site label {
+	margin-right: 4px;
+}
+
+/* Fixed layout so long URLs wrap instead of widening the table. */
+.wpt-404-log {
+	table-layout: fixed;
+	margin-top: 8px;
+}
+
+.wpt-404-log .column-url,
+.wpt-404-log .column-referrer {
+	overflow-wrap: anywhere;
+}
+
+.wpt-404-log .column-hits {
+	width: 5em;
+}
+
+.wpt-404-log .column-date {
+	width: 11em;
+}
+
+@media screen and (max-width: 782px) {
+	.wpt-404-log .column-date {
+		display: none;
+	}
+}

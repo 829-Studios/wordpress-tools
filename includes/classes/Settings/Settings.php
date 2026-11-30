@@ -1646,6 +1646,15 @@ class Settings {
 				submit_button( esc_html__( 'Save Settings', 'wordpress-tools' ) );
 				?>
 			</form>
+
+			<?php
+			/**
+			 * Fires after a settings tab's form, for content that isn't a setting.
+			 *
+			 * @param string $current Current tab key.
+			 */
+			do_action( 'wpt_settings_after_form', $current );
+			?>
 		</div>
 		<?php
 	}

@@ -38,6 +38,7 @@ use WordPressTools\NoIndexBanner\NoIndexBanner;
 use WordPressTools\RequireLogin\RequireLogin;
 use WordPressTools\NotFound\NotFoundLog;
 use WordPressTools\NotFound\NotFoundDigest;
+use WordPressTools\NotFound\NotFoundAdmin;
 use WordPressTools\RandomContent\RandomContent;
 use WP_CLI;
 
@@ -167,6 +168,7 @@ add_action(
 		RequireLogin::instance();
 		NotFoundLog::instance();
 		NotFoundDigest::instance();
+		NotFoundAdmin::instance();
 		RandomContent::instance();
 	}
 );

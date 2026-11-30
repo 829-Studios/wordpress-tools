@@ -89,6 +89,7 @@ Every front-end 404 is counted per URL per day, along with the last page that li
 
 - **Skipped:** non-GET requests, requests with no user agent, 404 pages served with another status (e.g. Redirection's "410 Gone" rules), and common bot probes (dotfiles like `.env`, `.php` and backup/config extensions, `wp-admin`/`wp-includes`/plugin/theme paths, `ads.txt`, `apple-touch-icon` and similar). Add your own with the `wpt_404_ignore_patterns` filter.
 - **Not stored:** IP addresses, user agents and query strings.
+- **In the admin:** **829 Settings → 404 Monitoring** lists the top 100 URLs for today, the last 7 days or the last 30 days, with hits, the page that linked to each, and first/last seen. In Network Admin, pick the site to view.
 - **Apollo:** the Site Info endpoint returns the top 100 URLs from the last 30 days under `not_found`.
 - **Daily report:** add addresses under **829 Settings → 404 Monitoring** to get each calendar day's 404s by email just after midnight site time. Network installs send one email covering every site. Staging and dev never send.
 

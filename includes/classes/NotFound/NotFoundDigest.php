@@ -305,7 +305,7 @@ class NotFoundDigest {
 	 * @param string $path Logged path.
 	 * @return string
 	 */
-	private static function get_display_path( $path ) {
+	public static function get_display_path( $path ) {
 		$decoded = wp_check_invalid_utf8( rawurldecode( $path ) );
 
 		return '' !== $decoded ? $decoded : $path;
@@ -317,7 +317,7 @@ class NotFoundDigest {
 	 * @param array $row Report row.
 	 * @return string
 	 */
-	private static function get_referrer_label( $row ) {
+	public static function get_referrer_label( $row ) {
 		$host = (string) wp_parse_url( $row['referrer'], PHP_URL_HOST );
 		$path = (string) wp_parse_url( $row['referrer'], PHP_URL_PATH );
 		$path = self::get_display_path( '' !== $path ? $path : '/' );
