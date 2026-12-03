@@ -6,9 +6,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- 404 monitoring, on by default. Counts visits to missing URLs per day with the last page that linked to them, skips common bot probes, and stores no IP addresses. Kept for 30 days and included in the Site Info endpoint for Apollo.
+- The **829 Settings → 404 Monitoring** tab lists the most-visited 404s for today, the last 7 days or the last 30 days, with the page that linked to each. In Network Admin, pick the site to view.
+- Optional daily 404 report email, set under **829 Settings → 404 Monitoring**. Network installs send one email covering every site, and staging/dev never send.
+- `wp 829-tools 404s` and `wp 829-tools 404-digest` commands.
+
 ### Changed
 
-- 829 Settings is now the first item in the admin menu instead of living under Settings, and its options are split into tabs (Login & Security, Permissions, Content, Visibility, Integrations, Updates), each with its own submenu link. Old Settings → 829 Settings links redirect to the new page.
+- 829 Settings is now the first item in the admin menu instead of living under Settings, and its options are split into tabs (Login & Security, Permissions, Content, Visibility, 404 Monitoring, Integrations, Updates), each with its own submenu link. Old Settings → 829 Settings links redirect to the new page.
 
 ### Fixed
 
