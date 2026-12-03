@@ -81,6 +81,7 @@ class Settings {
 			'noindex_banner_enabled'          => 1,
 			'noindex_banner_excluded_domains' => [],
 			'require_login'                   => 0,
+			'restrict_gf_recaptcha'           => 1,
 			'log_404s'                        => 1,
 			'digest_404_emails'               => [],
 		];
@@ -234,6 +235,11 @@ class Settings {
 						'label'    => __( 'Protect 829 Admin Roles', 'wordpress-tools' ),
 						'callback' => 'protect_829_admin_roles_setting_callback',
 						'keys'     => [ 'protect_829_admin_roles' ],
+					],
+					'restrict_gf_recaptcha'      => [
+						'label'    => __( 'Restrict Gravity Forms reCAPTCHA Settings', 'wordpress-tools' ),
+						'callback' => 'restrict_gf_recaptcha_setting_callback',
+						'keys'     => [ 'restrict_gf_recaptcha' ],
 					],
 					'wpe_cache_clear_users'      => [
 						'label'    => __( 'WPE Cache Clear Management', 'wordpress-tools' ),
@@ -493,6 +499,7 @@ class Settings {
 					'noindex_banner_enabled'          => 1,
 					'noindex_banner_excluded_domains' => [],
 					'require_login'                   => 0,
+					'restrict_gf_recaptcha'           => 1,
 					'log_404s'                        => 1,
 					'digest_404_emails'               => [],
 				],
@@ -907,6 +914,28 @@ class Settings {
 				<?php esc_html_e( 'No', 'wordpress-tools' ); ?>
 			</label>
 			<p class="description"><?php esc_html_e( 'Exposes site management tools (plugins, themes, users, system info) via the WordPress MCP Adapter.', 'wordpress-tools' ); ?></p>
+		</fieldset>
+		<?php
+	}
+
+	/**
+	 * Restrict Gravity Forms reCAPTCHA Settings setting callback.
+	 */
+	public function restrict_gf_recaptcha_setting_callback() {
+		$settings = self::get_settings();
+		$restrict = $settings['restrict_gf_recaptcha'];
+		?>
+		<fieldset>
+			<input id="wpt-restrict-gf-recaptcha-yes" name="wpt_settings[restrict_gf_recaptcha]" type="radio" value="1"<?php checked( 1, $restrict ); ?> />
+			<label for="wpt-restrict-gf-recaptcha-yes">
+				<?php esc_html_e( 'Yes', 'wordpress-tools' ); ?>
+			</label><br>
+
+			<input id="wpt-restrict-gf-recaptcha-no" name="wpt_settings[restrict_gf_recaptcha]" type="radio" value="0"<?php checked( 0, $restrict ); ?> />
+			<label for="wpt-restrict-gf-recaptcha-no">
+				<?php esc_html_e( 'No', 'wordpress-tools' ); ?>
+			</label>
+			<p class="description"><?php esc_html_e( 'Hides 829\'s reCAPTCHA projects and keys from non-829 users on the Gravity Forms reCAPTCHA settings page: v3 Enterprise only lists the saved project and site key, the v3 Classic and v2 secret key is masked and locked, and the setup can\'t be disconnected or replaced. Turn this off for clients who manage their own reCAPTCHA keys.', 'wordpress-tools' ); ?></p>
 		</fieldset>
 		<?php
 	}
@@ -1354,6 +1383,9 @@ class Settings {
 
 		// Sanitize enable_mcp
 		$sanitized['enable_mcp'] = isset( $input['enable_mcp'] ) ? intval( $input['enable_mcp'] ) : 1;
+
+		// Sanitize restrict_gf_recaptcha
+		$sanitized['restrict_gf_recaptcha'] = isset( $input['restrict_gf_recaptcha'] ) ? intval( $input['restrict_gf_recaptcha'] ) : 1;
 
 		// Sanitize log_404s
 		$sanitized['log_404s'] = isset( $input['log_404s'] ) ? intval( $input['log_404s'] ) : 1;

@@ -8,6 +8,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Gravity Forms reCAPTCHA: in v3 Enterprise settings, users without an @829llc.com email now only see the project and site key already saved on the site in the Project ID and Enterprise Site Key dropdowns, not every project and key on the connected Google account. Site-key lookups for other projects are blocked for them too, and they can't change the saved project or site key.
+- Gravity Forms reCAPTCHA: in v3 Classic and v2 settings, users without an @829llc.com email now see the secret key as a masked, disabled field and can't change it. A site with no saved secret can still have one entered.
+- Gravity Forms reCAPTCHA: once reCAPTCHA is set up, users without an @829llc.com email can't disconnect it, change the connection type or connect another Google account.
+- **Restrict Gravity Forms reCAPTCHA Settings** setting (on by default) controls all of the Gravity Forms reCAPTCHA restrictions above. Turn it off for clients who manage their own reCAPTCHA keys.
 - 404 monitoring, on by default. Counts visits to missing URLs per day with the last page that linked to them, skips common bot probes, and stores no IP addresses. Kept for 30 days and included in the Site Info endpoint for Apollo.
 - The **829 Settings → 404 Monitoring** tab lists the most-visited 404s for today, the last 7 days or the last 30 days, with the page that linked to each. In Network Admin, pick the site to view.
 - Optional daily 404 report email, set under **829 Settings → 404 Monitoring**. Network installs send one email covering every site, and staging/dev never send.
