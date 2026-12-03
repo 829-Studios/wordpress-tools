@@ -8,12 +8,27 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Turn off the `/random/` redirect to a random post added in WordPress 7.2. Each visit runs an uncacheable `ORDER BY RAND()` query, and it can surface posts meant to stay out of search.
-- `list-redirect-groups` and `create-redirect-group` MCP abilities, and `create-redirect` now accepts a `group` name as well as `group_id`.
 - Gravity Forms reCAPTCHA: in v3 Enterprise settings, users without an @829llc.com email now only see the project and site key already saved on the site in the Project ID and Enterprise Site Key dropdowns, not every project and key on the connected Google account. Site-key lookups for other projects are blocked for them too, and they can't change the saved project or site key.
 - Gravity Forms reCAPTCHA: in v3 Classic and v2 settings, users without an @829llc.com email now see the secret key as a masked, disabled field and can't change it. A site with no saved secret can still have one entered.
 - Gravity Forms reCAPTCHA: once reCAPTCHA is set up, users without an @829llc.com email can't disconnect it, change the connection type or connect another Google account.
 - **Restrict Gravity Forms reCAPTCHA Settings** setting (on by default) controls all of the Gravity Forms reCAPTCHA restrictions above. Turn it off for clients who manage their own reCAPTCHA keys.
+
+### Changed
+
+- 829 Settings is now the first item in the admin menu instead of living under Settings, and its options are split into tabs (Login & Security, Permissions, Content, Visibility, Integrations, Updates), each with its own submenu link. Old Settings → 829 Settings links redirect to the new page.
+
+### Fixed
+
+- On single-site installs, the first save of 829 Settings reset a chosen update channel to Stable and cleared the No-Index Banner's excluded domains.
+- On network-activated multisite installs, saving 829 Settings added a backslash before quotes and backslashes, such as in excluded domains.
+
+## [1.17.0] - 2026-11-25
+
+### Added
+
+- Add a Protect 829 Admin Roles setting, on by default. Administrators without an @829llc.com email can no longer change the role of an 829 administrator, or remove them from a multisite site.
+- Turn off the `/random/` redirect to a random post added in WordPress 7.2. Each visit runs an uncacheable `ORDER BY RAND()` query, and it can surface posts meant to stay out of search.
+- `list-redirect-groups` and `create-redirect-group` MCP abilities, and `create-redirect` now accepts a `group` name as well as `group_id`.
 
 ### Fixed
 
@@ -353,6 +368,7 @@ Initial release.
 - **829 Settings page**, restricted to @829llc.com in production, with multisite support.
 - Self-updating from GitHub releases.
 
+[1.17.0]: https://github.com/829-Studios/wordpress-tools/releases/tag/1.17.0
 [1.16.0]: https://github.com/829-Studios/wordpress-tools/releases/tag/1.16.0
 [1.15.0]: https://github.com/829-Studios/wordpress-tools/releases/tag/1.15.0
 [1.14.0]: https://github.com/829-Studios/wordpress-tools/releases/tag/1.14.0

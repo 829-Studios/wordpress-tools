@@ -47,6 +47,7 @@ This plugin provides multiple layers of security protection:
   - Only users with @829llc.com email addresses can install, update, or delete plugins/themes
   - Works on all hosts including WP Engine (uses WordPress capabilities, not constants)
   - Restricts: install, activate, delete, update, edit, and upload for both plugins and themes
+- **Protect 829 Admin Roles**: Optional setting (on by default) that stops anyone who isn't an 829 administrator from changing the role of an 829 administrator, or removing them from a multisite site.
 - **Password Protection Control**: Disallow post passwords which inherently don't work with caching.
 - **REST API Restriction**: Configurable REST API access control with three levels:
   - Restrict all REST API access to authenticated users only
@@ -95,17 +96,18 @@ The environment type is automatically detected based on domain or can be set via
 
 1. Install dependencies: `composer install`
 2. Activate the plugin through WordPress admin or network admin (for multisite)
-3. Configure settings in **Settings → 829 Settings** (or **Network Admin → Settings → 829 Settings** for multisite)
+3. Configure settings under the top-level **829 Settings** menu (in Network Admin for network-activated multisite)
 
 ## Configuration
 
-All settings are managed through the centralized **829 Settings** page:
+All settings are managed through the **829 Settings** menu, split into tabs (Login & Security, Permissions, Content, Visibility, Integrations, Updates):
 
 - **Allow 829 Studios SSO**: Enable/disable SSO authentication
 - **Disable Comments**: Remove comment functionality site-wide
 - **Require Strong Passwords**: Enforce strong password requirements for all users
 - **Enable Password Protected Content**: Allow password protected posts/pages
 - **Restrict Plugin/Theme Management**: Limit plugin and theme management to 829 administrators only
+- **Protect 829 Admin Roles**: Only 829 administrators can change the role of another 829 administrator
 - **REST API Availability**: Control access to WordPress REST API endpoints
 - **Require Login to View Site**: Require a WordPress login to view the site (staging/dev only)
 - **Limit Login Attempts**: Enable/disable login attempt limiting (enabled by default)
