@@ -20,9 +20,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - 829 Settings is now the first item in the admin menu instead of living under Settings, and its options are split into tabs (Login & Security, Permissions, Content, Visibility, 404 Monitoring, Integrations, Updates), each with its own submenu link. Old Settings → 829 Settings links redirect to the new page.
+- Two-Factor Authentication is no longer required for member-only accounts: users whose only roles are `subscriber` or `customer` (WooCommerce) and who can do nothing beyond `read`. Every other role still requires it, including a staff role on another site in a multisite network. Members who choose to set up 2FA still confirm it by email. Sites can add their own member roles with the `wpt_two_factor_exempt_roles` filter, and extra member capabilities with `wpt_two_factor_exempt_capabilities`.
 
 ### Fixed
 
+- Editors picked up admin capabilities from plugins that lock their own post types to one: `manage_options` from ACF (Settings screens, field groups and other admin-only pages), `manage_woocommerce` from WooCommerce (all WooCommerce settings, including payment gateways) and `wpcode_edit_snippets` from WPCode (PHP snippets and the file editor). Editors still get full access to custom post types, but only through post-style capabilities such as `edit_events` — never a plugin's admin capability.
 - On single-site installs, the first save of 829 Settings reset a chosen update channel to Stable and cleared the No-Index Banner's excluded domains.
 - On network-activated multisite installs, saving 829 Settings added a backslash before quotes and backslashes, such as in excluded domains.
 
