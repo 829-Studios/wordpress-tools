@@ -31,6 +31,20 @@ class GravityFormsRecaptcha {
 
 	const SECRET_KEY_FIELDS = [ 'secret_key_v3', 'secret_key_v2' ];
 
+	// Never on the settings form, but Gravity Forms saves any posted _gform_setting_* value.
+	const LOCKED_FIELDS = [
+		'connection_type',
+		'project_number',
+		'project_id',
+		'site_key_v3_enterprise',
+		'site_key_type_v3_enterprise',
+		'site_key_display_name',
+		'access_token',
+		'refresh_token',
+		'date_token',
+		'date_created',
+	];
+
 	const SECRET_MASK = '••••••••••••••••';
 
 	/**
@@ -51,7 +65,7 @@ class GravityFormsRecaptcha {
 		add_action( 'wp_ajax_perform_enterprise_oauth', [ $this, 'reject_setup_change' ], 9 );
 
 		// Priority 0: before the verify_secret_key AJAX handler and the settings save read $_POST.
-		add_action( 'admin_init', [ $this, 'lock_posted_secret_keys' ], 0 );
+		add_action( 'admin_init', [ $this, 'lock_posted_settings' ], 0 );
 		add_action( 'admin_init', [ $this, 'mask_secret_key_fields' ] );
 	}
 
@@ -70,10 +84,10 @@ class GravityFormsRecaptcha {
 	}
 
 	/**
-	 * Overwrite any posted Classic/v2 secret with the saved one for non-829 users. The add-on
-	 * saves whatever is posted, including from the verify_secret_key call on every page load.
+	 * Overwrite posted secrets and Enterprise setup values with the saved ones for non-829 users.
+	 * The add-on saves whatever is posted, including from the verify_secret_key call on every page load.
 	 */
-	public function lock_posted_secret_keys() {
+	public function lock_posted_settings() {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Only replaces values; the add-on verifies its own nonces.
 		if ( empty( $_POST ) || ! $this->should_restrict() ) {
 			return;
@@ -105,6 +119,23 @@ class GravityFormsRecaptcha {
 		foreach ( self::SECRET_KEY_FIELDS as $name ) {
 			if ( '' !== (string) rgar( $settings, $name ) ) {
 				$_POST[ '_gform_setting_' . $name ] = wp_slash( (string) rgar( $settings, $name ) );
+			}
+		}
+
+		// Enterprise merges posted values over the saved ones, so a hand-made save could otherwise replace the project or tokens.
+		foreach ( self::LOCKED_FIELDS as $name ) {
+			$key   = '_gform_setting_' . $name;
+			$saved = (string) rgar( $settings, $name );
+
+			if ( ! isset( $_POST[ $key ] ) ) {
+				continue;
+			}
+
+			// A site with no saved connection type can still pick Classic or v2.
+			if ( '' !== $saved ) {
+				$_POST[ $key ] = wp_slash( $saved );
+			} elseif ( 'connection_type' !== $name ) {
+				unset( $_POST[ $key ] );
 			}
 		}
 		// phpcs:enable
