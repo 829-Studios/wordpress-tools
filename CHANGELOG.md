@@ -8,15 +8,32 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- `list-redirect-groups` and `create-redirect-group` MCP abilities, and `create-redirect` now accepts a `group` name as well as `group_id`.
+- 404 monitoring, on by default. Counts visits to missing URLs per day with the last page that linked to them, skips common bot probes, and stores no IP addresses. Kept for 30 days and included in the Site Info endpoint for Apollo.
+- The **829 Settings → 404 Monitoring** tab lists the most-visited 404s for today, the last 7 days or the last 30 days, with the page that linked to each. In Network Admin, pick the site to view.
+- Optional daily 404 report email, set under **829 Settings → 404 Monitoring**. Network installs send one email covering every site, and staging/dev never send.
+- `wp 829-tools 404s` and `wp 829-tools 404-digest` commands.
 
 ### Changed
 
+- 829 Settings is now the first item in the admin menu instead of living under Settings, and its options are split into tabs (Login & Security, Permissions, Content, Visibility, 404 Monitoring, Integrations, Updates), each with its own submenu link. Old Settings → 829 Settings links redirect to the new page.
 - Two-Factor Authentication is no longer required for member-only accounts: users whose only roles are `subscriber` or `customer` (WooCommerce) and who can do nothing beyond `read`. Every other role still requires it, including a staff role on another site in a multisite network. Members who choose to set up 2FA still confirm it by email. Sites can add their own member roles with the `wpt_two_factor_exempt_roles` filter, and extra member capabilities with `wpt_two_factor_exempt_capabilities`.
 
 ### Fixed
 
 - Editors picked up admin capabilities from plugins that lock their own post types to one: `manage_options` from ACF (Settings screens, field groups and other admin-only pages), `manage_woocommerce` from WooCommerce (all WooCommerce settings, including payment gateways) and `wpcode_edit_snippets` from WPCode (PHP snippets and the file editor). Editors still get full access to custom post types, but only through post-style capabilities such as `edit_events` — never a plugin's admin capability.
+- On single-site installs, the first save of 829 Settings reset a chosen update channel to Stable and cleared the No-Index Banner's excluded domains.
+- On network-activated multisite installs, saving 829 Settings added a backslash before quotes and backslashes, such as in excluded domains.
+
+## [1.17.0] - 2026-11-25
+
+### Added
+
+- Add a Protect 829 Admin Roles setting, on by default. Administrators without an @829llc.com email can no longer change the role of an 829 administrator, or remove them from a multisite site.
+- Turn off the `/random/` redirect to a random post added in WordPress 7.2. Each visit runs an uncacheable `ORDER BY RAND()` query, and it can surface posts meant to stay out of search.
+- `list-redirect-groups` and `create-redirect-group` MCP abilities, and `create-redirect` now accepts a `group` name as well as `group_id`.
+
+### Fixed
+
 - The `create-redirect` and `update-redirect` MCP abilities failed on every call because they wrote to columns the Redirection plugin doesn't have. They now save through Redirection itself, so new redirects get the match data Redirection needs to fire. 404/410 and other error codes are saved as error responses instead of being turned into 301s, and `hits` now shows the real hit count.
 
 ## [1.16.0] - 2026-11-16
@@ -353,6 +370,7 @@ Initial release.
 - **829 Settings page**, restricted to @829llc.com in production, with multisite support.
 - Self-updating from GitHub releases.
 
+[1.17.0]: https://github.com/829-Studios/wordpress-tools/releases/tag/1.17.0
 [1.16.0]: https://github.com/829-Studios/wordpress-tools/releases/tag/1.16.0
 [1.15.0]: https://github.com/829-Studios/wordpress-tools/releases/tag/1.15.0
 [1.14.0]: https://github.com/829-Studios/wordpress-tools/releases/tag/1.14.0
