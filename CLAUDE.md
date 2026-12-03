@@ -87,6 +87,8 @@ Adding a setting means touching **all** of these in `Settings/Settings.php`:
 
 Each tab's form only submits its own fields, so `sanitize_settings()` keeps stored values for keys outside the submitted tab. A key missing from `keys` is never saved.
 
+Content that isn't a setting (e.g. the 404 log table) hooks `wpt_settings_after_form`, which passes the current tab key.
+
 ### MCP Abilities
 `MCP/MCP.php` registers abilities on `wp_abilities_api_init` (gated on the MCP Adapter and WP 6.9's Abilities API being present, plus the `enable_mcp` setting). A new ability needs a `wp_register_ability()` block with `input_schema`, `output_schema`, a `check_*_permission` callback, an `execute_callback`, and `meta.annotations`. New capabilities must also be added to `Roles::get_role_definitions()` and to the `custom_capabilities` list in `phpcs.xml`.
 

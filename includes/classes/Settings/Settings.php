@@ -82,6 +82,8 @@ class Settings {
 			'noindex_banner_excluded_domains' => [],
 			'require_login'                   => 0,
 			'restrict_gf_recaptcha'           => 1,
+			'log_404s'                        => 1,
+			'digest_404_emails'               => [],
 		];
 
 		// Get settings from single option
@@ -278,6 +280,16 @@ class Settings {
 						'label'    => __( 'No-Index Banner', 'wordpress-tools' ),
 						'callback' => 'noindex_banner_setting_callback',
 						'keys'     => [ 'noindex_banner_enabled', 'noindex_banner_excluded_domains' ],
+					],
+				],
+			],
+			'404s'         => [
+				'title'  => __( '404 Monitoring', 'wordpress-tools' ),
+				'fields' => [
+					'404_monitoring' => [
+						'label'    => __( '404 Monitoring', 'wordpress-tools' ),
+						'callback' => 'not_found_setting_callback',
+						'keys'     => [ 'log_404s', 'digest_404_emails' ],
 					],
 				],
 			],
@@ -488,6 +500,8 @@ class Settings {
 					'noindex_banner_excluded_domains' => [],
 					'require_login'                   => 0,
 					'restrict_gf_recaptcha'           => 1,
+					'log_404s'                        => 1,
+					'digest_404_emails'               => [],
 				],
 			]
 		);
@@ -927,6 +941,38 @@ class Settings {
 	}
 
 	/**
+	 * 404 Monitoring setting callback.
+	 */
+	public function not_found_setting_callback() {
+		$settings    = self::get_settings();
+		$log_404s    = $settings['log_404s'];
+		$emails_text = implode( "\n", (array) $settings['digest_404_emails'] );
+		?>
+		<fieldset>
+			<input id="wpt-log-404s-yes" name="wpt_settings[log_404s]" type="radio" value="1"<?php checked( 1, $log_404s ); ?> />
+			<label for="wpt-log-404s-yes"><?php esc_html_e( 'Yes', 'wordpress-tools' ); ?></label><br>
+
+			<input id="wpt-log-404s-no" name="wpt_settings[log_404s]" type="radio" value="0"<?php checked( 0, $log_404s ); ?> />
+			<label for="wpt-log-404s-no"><?php esc_html_e( 'No', 'wordpress-tools' ); ?></label>
+
+			<p class="description"><?php esc_html_e( 'Counts visits to URLs that return a 404 (page not found) and the page that linked to them, for 30 days. Included in the Site Info endpoint for Apollo. Bot requests for files like .env or wp-admin scripts are skipped, and no IP addresses are stored.', 'wordpress-tools' ); ?></p>
+
+			<p class="description" style="margin: 12px 0 4px;"><strong><?php esc_html_e( 'Daily Report Recipients', 'wordpress-tools' ); ?></strong></p>
+			<p class="description" style="margin: 0 0 6px;">
+				<?php
+				if ( WPT_IS_NETWORK ) {
+					esc_html_e( 'One email address per line. Just after midnight, these addresses get one email listing the 404s from the day that just ended, for every site in the network. Leave empty to send nothing. Never sent from staging or dev.', 'wordpress-tools' );
+				} else {
+					esc_html_e( 'One email address per line. Just after midnight, these addresses get a list of the 404s from the day that just ended. Leave empty to send nothing. Never sent from staging or dev.', 'wordpress-tools' );
+				}
+				?>
+			</p>
+			<textarea name="wpt_settings[digest_404_emails]" rows="3" class="large-text" style="max-width:400px;"><?php echo esc_textarea( $emails_text ); ?></textarea>
+		</fieldset>
+		<?php
+	}
+
+	/**
 	 * Force No-Index on Staging/Dev setting callback.
 	 */
 	public function noindex_status_setting_callback() {
@@ -1341,6 +1387,16 @@ class Settings {
 		// Sanitize restrict_gf_recaptcha
 		$sanitized['restrict_gf_recaptcha'] = isset( $input['restrict_gf_recaptcha'] ) ? intval( $input['restrict_gf_recaptcha'] ) : 1;
 
+		// Sanitize log_404s
+		$sanitized['log_404s'] = isset( $input['log_404s'] ) ? intval( $input['log_404s'] ) : 1;
+
+		// Sanitize digest_404_emails — split on newlines/commas, or an array when add_option()
+		// re-sanitizes a site's first save. Drop invalid addresses.
+		$emails = isset( $input['digest_404_emails'] ) ? $input['digest_404_emails'] : [];
+		$emails = is_string( $emails ) ? preg_split( '/[\s,]+/', $emails, -1, PREG_SPLIT_NO_EMPTY ) : array_filter( (array) $emails, 'is_string' );
+
+		$sanitized['digest_404_emails'] = array_values( array_unique( array_filter( array_map( 'sanitize_email', $emails ), 'is_email' ) ) );
+
 		// Sanitize wpe_cache_clear_users — drops IDs for deleted users
 		$sanitized['wpe_cache_clear_users'] = isset( $input['wpe_cache_clear_users'] )
 			? $this->sanitize_user_id_list( $input['wpe_cache_clear_users'] )
@@ -1622,6 +1678,15 @@ class Settings {
 				submit_button( esc_html__( 'Save Settings', 'wordpress-tools' ) );
 				?>
 			</form>
+
+			<?php
+			/**
+			 * Fires after a settings tab's form, for content that isn't a setting.
+			 *
+			 * @param string $current Current tab key.
+			 */
+			do_action( 'wpt_settings_after_form', $current );
+			?>
 		</div>
 		<?php
 	}

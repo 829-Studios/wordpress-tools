@@ -12,10 +12,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Gravity Forms reCAPTCHA: in v3 Classic and v2 settings, users without an @829llc.com email now see the secret key as a masked, disabled field and can't change it. A site with no saved secret can still have one entered.
 - Gravity Forms reCAPTCHA: once reCAPTCHA is set up, users without an @829llc.com email can't disconnect it, change the connection type or connect another Google account.
 - **Restrict Gravity Forms reCAPTCHA Settings** setting (on by default) controls all of the Gravity Forms reCAPTCHA restrictions above. Turn it off for clients who manage their own reCAPTCHA keys.
+- 404 monitoring, on by default. Counts visits to missing URLs per day with the last page that linked to them, skips common bot probes, and stores no IP addresses. Kept for 30 days and included in the Site Info endpoint for Apollo.
+- The **829 Settings → 404 Monitoring** tab lists the most-visited 404s for today, the last 7 days or the last 30 days, with the page that linked to each. In Network Admin, pick the site to view.
+- Optional daily 404 report email, set under **829 Settings → 404 Monitoring**. Network installs send one email covering every site, and staging/dev never send.
+- `wp 829-tools 404s` and `wp 829-tools 404-digest` commands.
 
 ### Changed
 
-- 829 Settings is now the first item in the admin menu instead of living under Settings, and its options are split into tabs (Login & Security, Permissions, Content, Visibility, Integrations, Updates), each with its own submenu link. Old Settings → 829 Settings links redirect to the new page.
+- 829 Settings is now the first item in the admin menu instead of living under Settings, and its options are split into tabs (Login & Security, Permissions, Content, Visibility, 404 Monitoring, Integrations, Updates), each with its own submenu link. Old Settings → 829 Settings links redirect to the new page.
 
 ### Fixed
 

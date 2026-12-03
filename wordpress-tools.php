@@ -36,6 +36,9 @@ use WordPressTools\NoIndex\NoIndex;
 use WordPressTools\WpeCacheAccess\WpeCacheAccess;
 use WordPressTools\NoIndexBanner\NoIndexBanner;
 use WordPressTools\RequireLogin\RequireLogin;
+use WordPressTools\NotFound\NotFoundLog;
+use WordPressTools\NotFound\NotFoundDigest;
+use WordPressTools\NotFound\NotFoundAdmin;
 use WordPressTools\RandomContent\RandomContent;
 use WordPressTools\GravityFormsRecaptcha\GravityFormsRecaptcha;
 use WP_CLI;
@@ -164,6 +167,9 @@ add_action(
 		WpeCacheAccess::instance();
 		NoIndexBanner::instance();
 		RequireLogin::instance();
+		NotFoundLog::instance();
+		NotFoundDigest::instance();
+		NotFoundAdmin::instance();
 		RandomContent::instance();
 		GravityFormsRecaptcha::instance();
 	}
@@ -174,6 +180,10 @@ register_activation_hook( __FILE__, [ Settings::class, 'maybe_generate_api_key' 
 
 // Create the MCP roles on activation.
 register_activation_hook( __FILE__, [ Roles::class, 'register_roles' ] );
+
+// Stop the 404 cron events, which would otherwise keep firing with no handler.
+register_deactivation_hook( __FILE__, [ NotFoundLog::class, 'deactivate' ] );
+register_deactivation_hook( __FILE__, [ NotFoundDigest::class, 'deactivate' ] );
 
 // On admin load, ensure an API key exists (covers plugin updates).
 add_action(
