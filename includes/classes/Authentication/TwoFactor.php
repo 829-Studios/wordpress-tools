@@ -131,8 +131,9 @@ class TwoFactor {
 	/**
 	 * Check if a user's first-time 2FA setup must be confirmed by email.
 	 *
-	 * Wider than user_requires_2fa(): member-only accounts are included, so a
-	 * factor enrolled while exempt can still be trusted if they're promoted later.
+	 * Wider than user_requires_2fa(): member-only accounts confirm setup too.
+	 * Their email isn't locked, so this alone doesn't vouch for a member's
+	 * factor if they're promoted later.
 	 *
 	 * @param int $user_id The user ID.
 	 * @return bool
@@ -289,8 +290,7 @@ class TwoFactor {
 			return false;
 		}
 
-		// User needs 2FA if they require it AND don't have it enabled.
-		return $this->user_requires_2fa( $user_id ) && ! $this->user_has_2fa_enabled( $user_id );
+		return ! $this->user_has_2fa_enabled( $user_id ) && $this->user_requires_2fa( $user_id );
 	}
 
 	/**
@@ -311,8 +311,8 @@ class TwoFactor {
 			return $caps;
 		}
 
-		// Skip restriction if user doesn't require 2FA or already has it enabled.
-		if ( ! $this->user_requires_2fa( $user_id ) || $this->user_has_2fa_enabled( $user_id ) ) {
+		// Runs on every capability check, so the cheap 2FA meta read goes before the role scan.
+		if ( $this->user_has_2fa_enabled( $user_id ) || ! $this->user_requires_2fa( $user_id ) ) {
 			return $caps;
 		}
 
@@ -354,7 +354,7 @@ class TwoFactor {
 			return $data;
 		}
 
-		if ( ! $this->user_requires_2fa( $user_id ) || $this->user_has_2fa_enabled( $user_id ) ) {
+		if ( $this->user_has_2fa_enabled( $user_id ) || ! $this->user_requires_2fa( $user_id ) ) {
 			return $data;
 		}
 
@@ -385,7 +385,7 @@ class TwoFactor {
 			return;
 		}
 
-		if ( ! $this->user_requires_2fa( $user->ID ) || $this->user_has_2fa_enabled( $user->ID ) ) {
+		if ( $this->user_has_2fa_enabled( $user->ID ) || ! $this->user_requires_2fa( $user->ID ) ) {
 			return;
 		}
 
