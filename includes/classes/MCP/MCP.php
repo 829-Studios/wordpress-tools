@@ -2031,7 +2031,7 @@ class MCP {
 			return new WP_Error( 'missing_name', 'Menu name is required.' );
 		}
 
-		$menu_id = wp_create_nav_menu( $name );
+		$menu_id = wp_create_nav_menu( wp_slash( $name ) );
 
 		if ( is_wp_error( $menu_id ) ) {
 			return $menu_id;
@@ -2063,7 +2063,7 @@ class MCP {
 		}
 
 		if ( isset( $input['name'] ) ) {
-			$result = wp_update_nav_menu_object( $id, array( 'menu-name' => $input['name'] ) );
+			$result = wp_update_nav_menu_object( $id, wp_slash( array( 'menu-name' => $input['name'] ) ) );
 
 			if ( is_wp_error( $result ) ) {
 				return $result;
@@ -2188,19 +2188,21 @@ class MCP {
 			wp_update_nav_menu_item(
 				$menu_id,
 				0,
-				array(
-					'menu-item-title'       => $item['title'] ?? '',
-					'menu-item-url'         => $item['url'] ?? '',
-					'menu-item-type'        => $item['type'] ?? 'custom',
-					'menu-item-object'      => $item['object'] ?? '',
-					'menu-item-object-id'   => intval( $item['object_id'] ?? 0 ),
-					'menu-item-parent-id'   => intval( $item['parent_id'] ?? 0 ),
-					'menu-item-position'    => intval( $item['position'] ?? ( $index + 1 ) ),
-					'menu-item-target'      => $item['target'] ?? '',
-					'menu-item-classes'     => $item['classes'] ?? '',
-					'menu-item-description' => $item['description'] ?? '',
-					'menu-item-attr-title'  => $item['attr_title'] ?? '',
-					'menu-item-status'      => 'publish',
+				wp_slash(
+					array(
+						'menu-item-title'       => $item['title'] ?? '',
+						'menu-item-url'         => $item['url'] ?? '',
+						'menu-item-type'        => $item['type'] ?? 'custom',
+						'menu-item-object'      => $item['object'] ?? '',
+						'menu-item-object-id'   => intval( $item['object_id'] ?? 0 ),
+						'menu-item-parent-id'   => intval( $item['parent_id'] ?? 0 ),
+						'menu-item-position'    => intval( $item['position'] ?? ( $index + 1 ) ),
+						'menu-item-target'      => $item['target'] ?? '',
+						'menu-item-classes'     => $item['classes'] ?? '',
+						'menu-item-description' => $item['description'] ?? '',
+						'menu-item-attr-title'  => $item['attr_title'] ?? '',
+						'menu-item-status'      => 'publish',
+					)
 				)
 			);
 		}
@@ -2686,7 +2688,7 @@ class MCP {
 		);
 
 		$title         = isset( $input['title'] ) ? $input['title'] : null;
-		$attachment_id = media_handle_sideload( $file_array, $parent, $title, $post_data );
+		$attachment_id = media_handle_sideload( $file_array, $parent, wp_slash( $title ), wp_slash( $post_data ) );
 
 		if ( is_wp_error( $attachment_id ) ) {
 			wp_delete_file( $tmp );
@@ -2694,7 +2696,7 @@ class MCP {
 		}
 
 		if ( '' !== $alt ) {
-			update_post_meta( $attachment_id, '_wp_attachment_image_alt', $alt );
+			update_post_meta( $attachment_id, '_wp_attachment_image_alt', wp_slash( $alt ) );
 		}
 
 		return array( 'media' => $this->format_attachment( get_post( $attachment_id ), true ) );
@@ -3847,7 +3849,8 @@ class MCP {
 			$postarr['menu_order'] = intval( $input['menu_order'] );
 		}
 
-		$post_id = wp_insert_post( $postarr, true );
+		// Core write functions unslash their input, as if it came from $_POST; slash it so backslashes survive.
+		$post_id = wp_insert_post( wp_slash( $postarr ), true );
 
 		if ( is_wp_error( $post_id ) ) {
 			return $post_id;
@@ -3855,7 +3858,7 @@ class MCP {
 
 		if ( ! empty( $input['meta'] ) && is_array( $input['meta'] ) ) {
 			foreach ( $input['meta'] as $key => $value ) {
-				update_post_meta( $post_id, sanitize_key( $key ), $value );
+				update_post_meta( $post_id, sanitize_key( $key ), wp_slash( $value ) );
 			}
 		}
 
@@ -3931,7 +3934,7 @@ class MCP {
 		}
 
 		if ( count( $postarr ) > 1 ) {
-			$result = wp_update_post( $postarr, true );
+			$result = wp_update_post( wp_slash( $postarr ), true );
 
 			if ( is_wp_error( $result ) ) {
 				return $result;
@@ -3940,7 +3943,7 @@ class MCP {
 
 		if ( isset( $input['meta'] ) && is_array( $input['meta'] ) ) {
 			foreach ( $input['meta'] as $key => $value ) {
-				update_post_meta( $id, sanitize_key( $key ), $value );
+				update_post_meta( $id, sanitize_key( $key ), wp_slash( $value ) );
 			}
 		}
 
@@ -4088,7 +4091,7 @@ class MCP {
 			$args['parent'] = $parent->term_id;
 		}
 
-		$result = wp_insert_term( $name, $taxonomy->name, $args );
+		$result = wp_insert_term( wp_slash( $name ), $taxonomy->name, wp_slash( $args ) );
 
 		if ( is_wp_error( $result ) ) {
 			if ( 'term_exists' === $result->get_error_code() ) {
