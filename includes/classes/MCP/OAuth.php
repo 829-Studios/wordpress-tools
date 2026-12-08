@@ -31,16 +31,23 @@ class OAuth {
 	const ROUTE = '/mcp/mcp-oauth-server';
 
 	/**
-	 * OAuth endpoints the MCP client calls directly; the rest are browser pages.
+	 * Paths the MCP client calls directly, with the query var and value their rewrite rule sets.
+	 * The other OAuth endpoints are browser pages and stay behind Require Login.
 	 */
-	const CLIENT_ENDPOINTS = [ 'token', 'revoke' ];
+	const CLIENT_PATHS = [
+		'.well-known/oauth-protected-resource'   => [ 'mcp_oauth_discovery', 'protected-resource' ],
+		'.well-known/oauth-authorization-server' => [ 'mcp_oauth_discovery', 'authorization-server' ],
+		'oauth/token'                            => [ 'mcp_oauth_endpoint', 'token' ],
+		'oauth/revoke'                           => [ 'mcp_oauth_endpoint', 'revoke' ],
+	];
 
 	/**
 	 * Setup module
 	 */
 	public function setup() {
 		// The library is shared with other plugins (e.g. Imagify), so this filter governs their copy too.
-		add_filter( 'wpmedia_mcp_oauth_server_enabled', [ $this, 'filter_server_enabled' ] );
+		// Runs last so no other filter can switch the server back on.
+		add_filter( 'wpmedia_mcp_oauth_server_enabled', [ $this, 'filter_server_enabled' ], PHP_INT_MAX );
 
 		// Same Abilities API check other plugins use before booting the library.
 		if ( ! class_exists( Bootstrap::class ) || ! function_exists( 'wp_register_ability' ) ) {
@@ -81,17 +88,15 @@ class OAuth {
 	 * @return bool
 	 */
 	public static function is_client_request( $wp ): bool {
-		if ( ! self::is_enabled() ) {
+		// Match the path, not just the query vars, which any URL can carry in its query string.
+		if ( ! self::is_enabled() || ! isset( self::CLIENT_PATHS[ $wp->request ] ) ) {
 			return false;
 		}
 
-		if ( ! empty( $wp->query_vars['mcp_oauth_discovery'] ) ) {
-			return true;
-		}
+		list( $var, $value ) = self::CLIENT_PATHS[ $wp->request ];
 
-		$endpoint = isset( $wp->query_vars['mcp_oauth_endpoint'] ) ? $wp->query_vars['mcp_oauth_endpoint'] : '';
-
-		return in_array( $endpoint, self::CLIENT_ENDPOINTS, true );
+		// The query string can also override the value the rewrite rule set.
+		return isset( $wp->query_vars[ $var ] ) && $value === $wp->query_vars[ $var ];
 	}
 
 	/**

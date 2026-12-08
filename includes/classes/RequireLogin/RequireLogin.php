@@ -102,7 +102,9 @@ class RequireLogin {
 		}
 
 		// OAuth discovery and token requests come from the MCP client, which has no browser login.
+		// The library answers them on template_redirect and exits; if it doesn't, gate the request after all.
 		if ( OAuth::is_client_request( $wp ) ) {
+			add_action( 'template_redirect', [ $this, 'require_access' ], PHP_INT_MAX );
 			return;
 		}
 
@@ -113,6 +115,13 @@ class RequireLogin {
 			exit;
 		}
 
+		$this->require_access();
+	}
+
+	/**
+	 * Send visitors who can't view the site to the login page, or show a 403 if already logged in.
+	 */
+	public function require_access() {
 		if ( self::can_view() ) {
 			return;
 		}
