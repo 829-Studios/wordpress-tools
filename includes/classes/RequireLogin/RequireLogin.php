@@ -9,6 +9,7 @@ namespace WordPressTools\RequireLogin;
 
 use WordPressTools\Singleton;
 use WordPressTools\Settings\Settings;
+use WordPressTools\MCP\OAuth;
 use function WordPressTools\Utils\is_staging_or_dev;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -97,6 +98,11 @@ class RequireLogin {
 	public function gate_frontend( $wp ) {
 		// REST is gated in API; checking the user this early would break application passwords.
 		if ( ! empty( $wp->query_vars['rest_route'] ) ) {
+			return;
+		}
+
+		// OAuth discovery and token requests come from the MCP client, which has no browser login.
+		if ( OAuth::is_client_request( $wp ) ) {
 			return;
 		}
 

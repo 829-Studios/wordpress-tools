@@ -10,6 +10,7 @@ namespace WordPressTools\API;
 use WordPressTools\Singleton;
 use WordPressTools\Settings\Settings;
 use WordPressTools\RequireLogin\RequireLogin;
+use WordPressTools\MCP\OAuth;
 
 /**
  * REST API customizations class
@@ -98,6 +99,11 @@ class API {
 
 		if ( isset( $wp->query_vars['rest_route'] ) ) {
 			$route = $wp->query_vars['rest_route'];
+		}
+
+		// The OAuth MCP server checks its own bearer tokens; OAuth::enforce_site_access() covers membership.
+		if ( OAuth::is_server_route( $route ) ) {
+			return true;
 		}
 
 		$allowed_rest_routes_override = apply_filters( 'wpt_rest_api_allowlist', [] );

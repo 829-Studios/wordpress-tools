@@ -4,16 +4,17 @@
   "type": "wordpress-plugin",
   "license": "MIT",
   "authors": [
-      {
-          "name": "829 Studios",
-          "email": "info@829llc.com"
-      }
+    {
+      "name": "829 Studios",
+      "email": "info@829llc.com"
+    }
   ],
   "require": {
-      "php": ">=7.4",
-      "yahnis-elsts/plugin-update-checker": "5.1",
-      "bjeavons/zxcvbn-php": "^1.0",
-      "wordpress/mcp-adapter": "dev-trunk"
+    "php": ">=7.4",
+    "yahnis-elsts/plugin-update-checker": "5.1",
+    "bjeavons/zxcvbn-php": "^1.0",
+    "wordpress/mcp-adapter": "dev-trunk",
+    "wp-media/mcp-oauth": "^2.0"
   },
   "repositories": [
     {
@@ -22,18 +23,18 @@
     }
   ],
   "require-dev": {
-      "wp-coding-standards/wpcs": "^3.0",
-      "squizlabs/php_codesniffer": "^3.13",
-      "phpcompatibility/phpcompatibility-wp": "^2.1",
-      "automattic/vipwpcs": "^3.0"
+    "wp-coding-standards/wpcs": "^3.0",
+    "squizlabs/php_codesniffer": "^3.13",
+    "phpcompatibility/phpcompatibility-wp": "^2.1",
+    "automattic/vipwpcs": "^3.0"
   },
   "scripts": {
-      "lint": [
-          "phpcs"
-      ],
-      "lint-fix": [
-          "phpcbf"
-      ]
+    "lint": [
+      "phpcs"
+    ],
+    "lint-fix": [
+      "phpcbf"
+    ]
   },
   "config": {
     "allow-plugins": {
