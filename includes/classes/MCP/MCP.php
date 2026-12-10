@@ -3160,7 +3160,8 @@ class MCP {
 		}
 
 		foreach ( $fields as $key => $value ) {
-			\update_field( $key, $value, $post_id );
+			// ACF unslashes values for every location, options included.
+			\update_field( $key, wp_slash( $value ), $post_id );
 		}
 
 		return array( 'updated' => true );

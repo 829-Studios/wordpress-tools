@@ -8,7 +8,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- MCP abilities removed backslashes from what they saved, which broke block markup with escaped quotes or characters like `\u2192` in its attributes. Fixed in `create-post` and `update-post` (title, content, excerpt and meta), media uploads (title, caption, description and alt text), menus and menu items, and `create-term`.
+- MCP abilities removed backslashes from what they saved, which broke block markup with escaped quotes or characters like `\u2192` in its attributes. Fixed in `create-post` and `update-post` (title, content, excerpt and meta), `update-acf-fields` (post and options page fields), media uploads (title, caption, description and alt text), menus and menu items, and `create-term`.
 
 ## [1.18.0] - 2026-12-03
 
