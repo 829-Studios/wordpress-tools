@@ -4,6 +4,12 @@ All notable changes to 829 Studios WordPress Tools are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **MCP OAuth Sign-In** setting under **829 Settings → Integrations**, off by default. Claude can connect by signing in to WordPress and approving access, instead of with an application password, and it works with Require Login. Deleting the connection's application password on the user's profile revokes access. Other plugins that bundle the same library, such as Imagify, follow this setting too.
+
 ## [1.18.0] - 2026-12-03
 
 ### Added

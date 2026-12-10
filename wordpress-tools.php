@@ -29,6 +29,7 @@ use WordPressTools\API\API;
 use WordPressTools\SiteInfo\ActivityLog;
 use WordPressTools\SiteInfo\SiteInfo;
 use WordPressTools\MCP\MCP;
+use WordPressTools\MCP\OAuth;
 use WordPressTools\Roles;
 use WordPressTools\Updates;
 use WordPressTools\RoleManagement\RoleManagement;
@@ -162,6 +163,7 @@ add_action(
 		SiteInfo::instance();
 		API::instance();
 		MCP::instance();
+		OAuth::instance();
 		RoleManagement::instance();
 		NoIndex::instance();
 		WpeCacheAccess::instance();

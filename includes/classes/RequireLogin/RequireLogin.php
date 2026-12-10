@@ -9,6 +9,7 @@ namespace WordPressTools\RequireLogin;
 
 use WordPressTools\Singleton;
 use WordPressTools\Settings\Settings;
+use WordPressTools\MCP\OAuth;
 use function WordPressTools\Utils\is_staging_or_dev;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -100,6 +101,13 @@ class RequireLogin {
 			return;
 		}
 
+		// OAuth discovery and token requests come from the MCP client, which has no browser login.
+		// The library answers them on template_redirect and exits; if it doesn't, gate the request after all.
+		if ( OAuth::is_client_request( $wp ) ) {
+			add_action( 'template_redirect', [ $this, 'require_access' ], PHP_INT_MAX );
+			return;
+		}
+
 		// Answered here so extra query vars (?robots=1&sitemap=1) can't skip the gate.
 		if ( ! empty( $wp->query_vars['robots'] ) ) {
 			header( 'Content-Type: text/plain; charset=utf-8' );
@@ -107,6 +115,13 @@ class RequireLogin {
 			exit;
 		}
 
+		$this->require_access();
+	}
+
+	/**
+	 * Send visitors who can't view the site to the login page, or show a 403 if already logged in.
+	 */
+	public function require_access() {
 		if ( self::can_view() ) {
 			return;
 		}
