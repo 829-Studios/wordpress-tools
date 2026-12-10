@@ -10,6 +10,7 @@ namespace WordPressTools\Settings;
 use WordPressTools\Singleton;
 use WordPressTools\NoIndex\NoIndex;
 use WordPressTools\RequireLogin\RequireLogin;
+use WordPressTools\MCP\OAuth;
 use WordPressTools\Updates;
 use function WordPressTools\Utils\is_local_environment;
 use function WordPressTools\Utils\is_staging_or_dev;
@@ -76,6 +77,7 @@ class Settings {
 			'restrict_rest_api'               => 'users',
 			'limit_login'                     => 1,
 			'enable_mcp'                      => 1,
+			'enable_mcp_oauth'                => 0,
 			'update_channel'                  => Updates::CHANNEL_STABLE,
 			'wpe_cache_clear_users'           => [],
 			'noindex_banner_enabled'          => 1,
@@ -301,6 +303,11 @@ class Settings {
 						'callback' => 'mcp_setting_callback',
 						'keys'     => [ 'enable_mcp' ],
 					],
+					'enable_mcp_oauth'  => [
+						'label'    => __( 'MCP OAuth Sign-In', 'wordpress-tools' ),
+						'callback' => 'mcp_oauth_setting_callback',
+						'keys'     => [ 'enable_mcp_oauth' ],
+					],
 					'dashboard_api_key' => [
 						'label'    => __( 'Dashboard Read API Key', 'wordpress-tools' ),
 						'callback' => 'api_key_setting_callback',
@@ -494,6 +501,7 @@ class Settings {
 					'restrict_rest_api'               => 'users',
 					'limit_login'                     => 1,
 					'enable_mcp'                      => 1,
+					'enable_mcp_oauth'                => 0,
 					'update_channel'                  => Updates::CHANNEL_STABLE,
 					'wpe_cache_clear_users'           => [],
 					'noindex_banner_enabled'          => 1,
@@ -914,6 +922,33 @@ class Settings {
 				<?php esc_html_e( 'No', 'wordpress-tools' ); ?>
 			</label>
 			<p class="description"><?php esc_html_e( 'Exposes site management tools (plugins, themes, users, system info) via the WordPress MCP Adapter.', 'wordpress-tools' ); ?></p>
+		</fieldset>
+		<?php
+	}
+
+	/**
+	 * MCP OAuth sign-in setting callback.
+	 */
+	public function mcp_oauth_setting_callback() {
+		$settings         = self::get_settings();
+		$enable_mcp_oauth = $settings['enable_mcp_oauth'];
+		$server_url       = is_network_admin() ? '/wp-json' . OAuth::ROUTE : rest_url( ltrim( OAuth::ROUTE, '/' ) );
+		?>
+		<fieldset>
+			<input id="wpt-enable-mcp-oauth-yes" name="wpt_settings[enable_mcp_oauth]" type="radio" value="1"<?php checked( 1, $enable_mcp_oauth ); ?> />
+			<label for="wpt-enable-mcp-oauth-yes">
+				<?php esc_html_e( 'Yes', 'wordpress-tools' ); ?>
+			</label><br>
+
+			<input id="wpt-enable-mcp-oauth-no" name="wpt_settings[enable_mcp_oauth]" type="radio" value="0"<?php checked( 0, $enable_mcp_oauth ); ?> />
+			<label for="wpt-enable-mcp-oauth-no">
+				<?php esc_html_e( 'No', 'wordpress-tools' ); ?>
+			</label>
+			<p class="description"><?php esc_html_e( 'Lets Claude connect by signing in to WordPress and approving access, instead of with an application password. Requires Enable MCP. Each connection appears as an application password on the user\'s profile; delete it to revoke access.', 'wordpress-tools' ); ?></p>
+			<p class="description">
+				<?php esc_html_e( 'Server URL:', 'wordpress-tools' ); ?>
+				<code><?php echo esc_html( $server_url ); ?></code>
+			</p>
 		</fieldset>
 		<?php
 	}
@@ -1383,6 +1418,9 @@ class Settings {
 
 		// Sanitize enable_mcp
 		$sanitized['enable_mcp'] = isset( $input['enable_mcp'] ) ? intval( $input['enable_mcp'] ) : 1;
+
+		// Sanitize enable_mcp_oauth (off unless turned on)
+		$sanitized['enable_mcp_oauth'] = isset( $input['enable_mcp_oauth'] ) ? intval( $input['enable_mcp_oauth'] ) : 0;
 
 		// Sanitize restrict_gf_recaptcha
 		$sanitized['restrict_gf_recaptcha'] = isset( $input['restrict_gf_recaptcha'] ) ? intval( $input['restrict_gf_recaptcha'] ) : 1;

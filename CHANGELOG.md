@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **MCP OAuth Sign-In** setting under **829 Settings → Integrations**, off by default. Claude can connect by signing in to WordPress and approving access, instead of with an application password, and it works with Require Login. Deleting the connection's application password on the user's profile revokes access. Other plugins that bundle the same library, such as Imagify, follow this setting too.
+
 ### Fixed
 
 - MCP abilities removed backslashes from what they saved, which broke block markup with escaped quotes or characters like `\u2192` in its attributes. Fixed in `create-post` and `update-post` (title, content, excerpt and meta), `update-acf-fields` (post and options page fields), media uploads (title, caption, description and alt text), menus and menu items, and `create-term`.
