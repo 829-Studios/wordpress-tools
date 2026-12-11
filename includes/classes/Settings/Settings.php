@@ -916,7 +916,7 @@ class Settings {
 				<?php esc_html_e( 'No', 'wordpress-tools' ); ?>
 			</label>
 			<p class="description"><?php esc_html_e( 'Exposes site management tools (plugins, themes, users, system info) via the WordPress MCP Adapter.', 'wordpress-tools' ); ?></p>
-			<p class="description"><?php esc_html_e( 'Claude can connect by signing in to WordPress and approving access. Only administrators and users with an MCP role can approve. Each connection appears as an application password on the user\'s profile; delete it to revoke access.', 'wordpress-tools' ); ?></p>
+			<p class="description"><?php esc_html_e( 'Claude and ChatGPT can connect by signing in to WordPress and approving access. Only administrators and users with an MCP role can approve. Each connection appears as an application password on the user\'s profile; delete it to revoke access.', 'wordpress-tools' ); ?></p>
 			<p class="description">
 				<?php esc_html_e( 'OAuth server URL:', 'wordpress-tools' ); ?>
 				<code><?php echo esc_html( $server_url ); ?></code>

@@ -42,6 +42,17 @@ class OAuth {
 	];
 
 	/**
+	 * MCP clients trusted beyond the library's built-in Claude clients, by publisher.
+	 * Each must publish a client ID metadata document; the library has no dynamic client registration.
+	 */
+	const TRUSTED_PUBLISHERS = [
+		'chatgpt' => [
+			'client_ids' => [ 'https://chatgpt.com/oauth/client.json' ],
+			'host'       => 'chatgpt.com',
+		],
+	];
+
+	/**
 	 * Setup module
 	 */
 	public function setup() {
@@ -57,6 +68,8 @@ class OAuth {
 		Bootstrap::instance();
 
 		add_filter( 'redirect_canonical', [ $this, 'skip_canonical_redirect' ] );
+		add_filter( 'wpmedia_mcp_oauth_trusted_publishers', [ $this, 'add_trusted_publishers' ] );
+		add_filter( 'http_response', [ $this, 'use_public_client_auth' ], 10, 3 );
 		add_action( 'set_current_user', [ $this, 'enforce_site_access' ] );
 		// Before the library's own handlers at the default priority.
 		add_action( 'template_redirect', [ $this, 'require_mcp_access' ], 9 );
@@ -128,6 +141,48 @@ class OAuth {
 	 */
 	public function filter_server_enabled( $enabled ) {
 		return self::is_enabled() ? $enabled : false;
+	}
+
+	/**
+	 * Trust the extra MCP clients, alongside the library's own.
+	 *
+	 * @param array $publishers Trusted publishers, keyed by slug.
+	 * @return array
+	 */
+	public function add_trusted_publishers( $publishers ) {
+		return array_merge( (array) $publishers, self::TRUSTED_PUBLISHERS );
+	}
+
+	/**
+	 * Fetch a trusted client's metadata document as a public client when it supports that.
+	 *
+	 * ChatGPT's document defaults to private_key_jwt but lists "none" as supported. The library
+	 * only accepts public clients, and advertises only "none", which is what ChatGPT then uses.
+	 *
+	 * @param array|\WP_Error $response HTTP response.
+	 * @param array           $args     Request arguments.
+	 * @param string          $url      Request URL.
+	 * @return array|\WP_Error
+	 */
+	public function use_public_client_auth( $response, $args, $url ) {
+		if ( is_wp_error( $response ) || ! in_array( $url, array_merge( ...array_column( self::TRUSTED_PUBLISHERS, 'client_ids' ) ), true ) ) {
+			return $response;
+		}
+
+		$doc = json_decode( wp_remote_retrieve_body( $response ), true );
+
+		if ( ! is_array( $doc ) || 'none' === ( $doc['token_endpoint_auth_method'] ?? 'none' ) ) {
+			return $response;
+		}
+
+		if ( ! in_array( 'none', (array) ( $doc['token_endpoint_auth_methods_supported'] ?? [] ), true ) ) {
+			return $response;
+		}
+
+		$doc['token_endpoint_auth_method'] = 'none';
+		$response['body']                  = wp_json_encode( $doc );
+
+		return $response;
 	}
 
 	/**
