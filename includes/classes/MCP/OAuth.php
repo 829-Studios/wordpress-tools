@@ -58,12 +58,14 @@ class OAuth {
 
 		add_filter( 'redirect_canonical', [ $this, 'skip_canonical_redirect' ] );
 		add_action( 'set_current_user', [ $this, 'enforce_site_access' ] );
+		// Before the library's own handlers at the default priority.
+		add_action( 'template_redirect', [ $this, 'require_mcp_access' ], 9 );
 		add_action( 'update_option_wpt_settings', [ $this, 'on_settings_update' ], 10, 2 );
 		add_action( 'update_site_option_wpt_settings', [ $this, 'on_network_settings_update' ], 10, 3 );
 	}
 
 	/**
-	 * Whether OAuth sign-in is turned on.
+	 * Whether OAuth sign-in is on: it follows Enable MCP unless a site turns it off with the filter.
 	 *
 	 * @return bool
 	 */
@@ -78,7 +80,16 @@ class OAuth {
 	 * @return bool
 	 */
 	private static function is_enabled_in( $settings ): bool {
-		return is_array( $settings ) && ! empty( $settings['enable_mcp'] ) && ! empty( $settings['enable_mcp_oauth'] );
+		if ( ! is_array( $settings ) || empty( $settings['enable_mcp'] ) ) {
+			return false;
+		}
+
+		/**
+		 * Filters whether MCP OAuth sign-in is on while Enable MCP is on.
+		 *
+		 * @param bool $enabled Whether OAuth sign-in is on. Default true.
+		 */
+		return (bool) apply_filters( 'wpt_mcp_oauth_enabled', true );
 	}
 
 	/**
@@ -134,20 +145,24 @@ class OAuth {
 	}
 
 	/**
-	 * Under Require Login, drop a token's user who can no longer view this site.
+	 * Drop a token's user who can no longer use MCP, or, under Require Login, can no longer view this site.
 	 *
 	 * The library sets the user inside its REST callback, after API's membership check has run.
 	 */
 	public function enforce_site_access() {
 		global $wp;
 
-		if ( ! get_current_user_id() || ! RequireLogin::is_active() ) {
+		if ( ! get_current_user_id() ) {
 			return;
 		}
 
 		$route = isset( $wp->query_vars['rest_route'] ) ? $wp->query_vars['rest_route'] : '';
 
-		if ( ! self::is_server_route( $route ) || RequireLogin::can_view() ) {
+		if ( ! self::is_server_route( $route ) ) {
+			return;
+		}
+
+		if ( MCP::current_user_can_use_mcp() && ( ! RequireLogin::is_active() || RequireLogin::can_view() ) ) {
 			return;
 		}
 
@@ -155,7 +170,26 @@ class OAuth {
 	}
 
 	/**
-	 * Re-persist the library's rewrite rules when the setting changes.
+	 * Only users who can use MCP may approve a connection; the library allows any logged-in user.
+	 */
+	public function require_mcp_access() {
+		if ( ! in_array( get_query_var( 'mcp_oauth_endpoint' ), [ 'authorize', 'authorize-callback', 'consent' ], true ) ) {
+			return;
+		}
+
+		if ( ! self::is_enabled() || ! is_user_logged_in() || MCP::current_user_can_use_mcp() ) {
+			return;
+		}
+
+		wp_die(
+			esc_html__( 'Your account can\'t use MCP on this site, so it can\'t connect Claude. Ask an administrator to give you an MCP role.', 'wordpress-tools' ),
+			esc_html__( 'MCP access required', 'wordpress-tools' ),
+			[ 'response' => 403 ]
+		);
+	}
+
+	/**
+	 * Re-persist the library's rewrite rules when Enable MCP changes.
 	 *
 	 * @param mixed $old_value Previous settings.
 	 * @param mixed $value     New settings.

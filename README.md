@@ -66,7 +66,7 @@ This plugin provides multiple layers of security protection:
   - Uploads and other static files stay public
   - Allow REST login endpoints (e.g. JWT) with the `wpt_rest_api_allowlist` filter
   - `WPT_REQUIRE_LOGIN` overrides the setting, including in production
-- **MCP OAuth Sign-In**: Optional (off by default). Claude can connect by signing in to WordPress and approving access, instead of with an application password. Works with Require Login. Uses [wp-media/mcp-oauth](https://github.com/wp-media/mcp-oauth).
+- **MCP OAuth Sign-In**: On whenever Enable MCP is on. Claude can connect by signing in to WordPress and approving access, instead of with an application password. Only administrators and users with an MCP role can approve a connection. Works with Require Login. Turn it off with the `wpt_mcp_oauth_enabled` filter. Uses [wp-media/mcp-oauth](https://github.com/wp-media/mcp-oauth).
 - **Random Post Redirect Disabled**: Turns off the `/random/` URLs added in WordPress 7.2, which redirect to a random post. Each visit runs an uncacheable `ORDER BY RAND()` query that bots can hammer, and it can surface posts meant to stay out of search.
 - **Gravity Forms reCAPTCHA Project Privacy**: When the Gravity Forms reCAPTCHA add-on uses v3 Enterprise, non-829 users only see the project and site key already saved on the site in the Project ID and Enterprise Site Key dropdowns, so other clients' projects and keys on the connected Google account stay hidden. Site-key lookups for any other project are blocked for them as well, and they can't change the saved project or site key, so v3 Enterprise must be set up by an 829 user. In v3 Classic and v2 modes, a saved secret key is shown to them as a masked, disabled field and can't be changed; the real key is never sent to their browser. A site with no saved secret can still have one entered. Once reCAPTCHA is set up, they can't disconnect it, change the connection type or connect another Google account. Controlled by **Restrict Gravity Forms reCAPTCHA Settings** (on by default); turn it off for clients who manage their own reCAPTCHA keys.
 
@@ -142,7 +142,6 @@ All settings are managed through the **829 Settings** menu, split into tabs (Log
 - **Protect 829 Admin Roles**: Only 829 administrators can change the role of another 829 administrator
 - **REST API Availability**: Control access to WordPress REST API endpoints
 - **Require Login to View Site**: Require a WordPress login to view the site (staging/dev only)
-- **MCP OAuth Sign-In**: Let Claude connect by signing in to WordPress instead of with an application password
 - **Limit Login Attempts**: Enable/disable login attempt limiting (enabled by default)
 - **404 Monitoring**: Log 404s (enabled by default) and choose who gets the daily 404 report email
 - **Plugin Update Channel**: Which builds this site updates to — Stable, Beta, or a single branch (see [Releases](#releases))
