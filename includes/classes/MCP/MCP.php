@@ -10,6 +10,7 @@
 namespace WordPressTools\MCP;
 
 use WordPressTools\Singleton;
+use WordPressTools\Roles;
 use WordPressTools\Settings\Settings;
 use WP\MCP\Core\McpAdapter;
 use WP_Error;
@@ -1813,6 +1814,27 @@ class MCP {
 		foreach ( $capabilities as $capability ) {
 			if ( current_user_can( $capability ) ) {
 				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether the current user can use any MCP tool: an administrator or a holder of an 829_mcp_* capability.
+	 *
+	 * @return bool
+	 */
+	public static function current_user_can_use_mcp() {
+		if ( current_user_can( 'manage_options' ) ) {
+			return true;
+		}
+
+		foreach ( Roles::get_role_definitions() as $role ) {
+			foreach ( $role['capabilities'] as $capability ) {
+				if ( current_user_can( $capability ) ) {
+					return true;
+				}
 			}
 		}
 
