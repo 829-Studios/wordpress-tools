@@ -57,6 +57,7 @@ This plugin provides multiple layers of security protection:
   - Works on all hosts including WP Engine (uses WordPress capabilities, not constants)
   - Restricts: install, activate, delete, update, edit, and upload for both plugins and themes
 - **Protect 829 Admin Roles**: Optional setting (on by default) that stops anyone who isn't an 829 administrator from changing the role of an 829 administrator, or removing them from a multisite site.
+- **Privacy Policy Editing**: Editors can edit the privacy policy page, which WordPress normally limits to administrators. Deleting it and choosing which page is used are still admin-only.
 - **Password Protection Control**: Disallow post passwords which inherently don't work with caching.
 - **REST API Restriction**: Configurable REST API access control with three levels:
   - Restrict all REST API access to authenticated users only

@@ -8,6 +8,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Editors can now edit the privacy policy page, including with Quick Edit. WordPress normally limits this to administrators (super admins on multisite). Deleting the page and choosing which page is the privacy policy are still admin-only.
 - `829-tools/insert-block` MCP ability: adds blocks to a post at a top-level position without resending the rest of its content, which is left exactly as it was. Uses the same permissions as `update-post`.
 - `829-tools/flush-rewrite-rules` MCP ability: rebuilds the rewrite rules, the same as saving **Settings → Permalinks**. For deploys that add or change post types, taxonomies, slugs or rewrites. Administrators and the MCP site manager role only.
 
