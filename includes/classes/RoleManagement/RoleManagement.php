@@ -20,6 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * - All Yoast SEO settings and capabilities
  * - Full create/edit/delete access to all custom post types (except
  *   post types locked to an admin capability)
+ * - Editing the privacy policy page
  *
  * Optionally stops non-829 admins from changing the role of an 829 admin.
  */
@@ -116,6 +117,7 @@ class RoleManagement {
 
 		// map_meta_cap also applies to super admins on multisite.
 		add_filter( 'map_meta_cap', [ $this, 'protect_829_admin_roles' ], 10, 4 );
+		add_filter( 'map_meta_cap', [ $this, 'allow_privacy_policy_editing' ], 10, 4 );
 	}
 
 	/**
@@ -144,6 +146,34 @@ class RoleManagement {
 		}
 
 		return [ 'do_not_allow' ];
+	}
+
+	/**
+	 * Let anyone who can edit published pages edit the privacy policy page.
+	 *
+	 * Core also requires an admin capability for it. Deleting it and changing
+	 * which page is used stay admin-only.
+	 *
+	 * @param string[] $caps    Required primitive capabilities.
+	 * @param string   $cap     Capability being checked.
+	 * @param int      $user_id User performing the action.
+	 * @param array    $args    Context: [0] => post ID or object.
+	 * @return string[]
+	 */
+	public function allow_privacy_policy_editing( $caps, $cap, $user_id, $args ) {
+		// Quick Edit checks edit_page, the editor and REST API check edit_post.
+		if ( ! in_array( $cap, [ 'edit_post', 'edit_page' ], true ) || empty( $args[0] ) ) {
+			return $caps;
+		}
+
+		$policy_id = (int) get_option( 'wp_page_for_privacy_policy' );
+		$post      = $policy_id ? get_post( $args[0] ) : null;
+
+		if ( ! $post || $policy_id !== $post->ID ) {
+			return $caps;
+		}
+
+		return array_values( array_diff( $caps, [ 'manage_options', 'manage_network' ] ) );
 	}
 
 	/**

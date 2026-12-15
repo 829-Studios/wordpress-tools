@@ -4,6 +4,12 @@ All notable changes to 829 Studios WordPress Tools are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Editors can now edit the privacy policy page, including with Quick Edit. WordPress normally limits this to administrators (super admins on multisite). Deleting the page and choosing which page is the privacy policy are still admin-only.
+
 ## [1.19.0] - 2026-12-11
 
 ### Added
