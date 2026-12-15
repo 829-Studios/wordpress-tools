@@ -1468,7 +1468,7 @@ class MCP {
 			array(
 				'category'            => '829-tools',
 				'label'               => 'Insert Block',
-				'description'         => 'Inserts block markup into a post at a top-level position without resending the rest of its content. The existing blocks are left byte for byte as they are. Read the post with 829-tools/get-post to find the position. To replace the whole content, use 829-tools/update-post.',
+				'description'         => 'Inserts block markup into a post at a top-level position without resending the rest of its content. The existing blocks are kept as written, not rebuilt. Read the post with 829-tools/get-post to find the position. To replace the whole content, use 829-tools/update-post.',
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
