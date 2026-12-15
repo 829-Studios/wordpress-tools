@@ -1464,6 +1464,57 @@ class MCP {
 		);
 
 		wp_register_ability(
+			'829-tools/insert-block',
+			array(
+				'category'            => '829-tools',
+				'label'               => 'Insert Block',
+				'description'         => 'Inserts block markup into a post at a top-level position without resending the rest of its content. The existing blocks are left byte for byte as they are. Read the post with 829-tools/get-post to find the position. To replace the whole content, use 829-tools/update-post.',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'post_id'      => array(
+							'type'        => 'integer',
+							'description' => 'Post ID to edit.',
+						),
+						'block_markup' => array(
+							'type'        => 'string',
+							'description' => 'Serialized block markup: one or more complete blocks.',
+						),
+						'position'     => array(
+							'type'        => 'integer',
+							'minimum'     => 0,
+							'description' => 'Zero-based index among the top-level blocks to insert before. Omit, or pass a number past the last block, to append.',
+						),
+					),
+					'required'   => array( 'post_id', 'block_markup' ),
+				),
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'post_id'          => array( 'type' => 'integer' ),
+						'title'            => array( 'type' => 'string' ),
+						'inserted_at'      => array( 'type' => 'integer' ),
+						'top_level_blocks' => array(
+							'type'  => 'array',
+							'items' => array( 'type' => 'string' ),
+						),
+						'matches_sent'     => array( 'type' => 'boolean' ),
+					),
+				),
+				'permission_callback' => [ $this, 'check_posts_edit_permission' ],
+				'execute_callback'    => [ $this, 'insert_block' ],
+				'meta'                => array(
+					'mcp'         => array( 'public' => true ),
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => false,
+						'idempotent'  => false,
+					),
+				),
+			)
+		);
+
+		wp_register_ability(
 			'829-tools/delete-post',
 			array(
 				'category'            => '829-tools',
@@ -1694,6 +1745,36 @@ class MCP {
 					'mcp'         => array( 'public' => true ),
 					'annotations' => array(
 						'readonly'    => true,
+						'destructive' => false,
+						'idempotent'  => true,
+					),
+				),
+			)
+		);
+
+		wp_register_ability(
+			'829-tools/flush-rewrite-rules',
+			array(
+				'category'            => '829-tools',
+				'label'               => 'Flush Rewrite Rules',
+				'description'         => 'Rebuilds the rewrite rules, the same as saving Settings → Permalinks. Deploys do not do this: run it after a deploy that adds or changes post types, taxonomies, slugs or custom rewrites, or when new URLs return 404.',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(),
+				),
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'flushed' => array( 'type' => 'boolean' ),
+						'rules'   => array( 'type' => 'integer' ),
+					),
+				),
+				'permission_callback' => [ $this, 'check_admin_permission' ],
+				'execute_callback'    => [ $this, 'flush_rewrite_rules' ],
+				'meta'                => array(
+					'mcp'         => array( 'public' => true ),
+					'annotations' => array(
+						'readonly'    => false,
 						'destructive' => false,
 						'idempotent'  => true,
 					),
@@ -3975,6 +4056,166 @@ class MCP {
 		}
 
 		return array( 'updated' => true );
+	}
+
+	/**
+	 * Execute callback: insert block markup into a post at a top-level position.
+	 *
+	 * @param  array $input Ability input.
+	 * @return array|WP_Error
+	 */
+	public function insert_block( $input = array() ) {
+		$id     = intval( $input['post_id'] ?? 0 );
+		$post   = get_post( $id );
+		$markup = trim( (string) ( $input['block_markup'] ?? '' ) );
+
+		if ( ! $post ) {
+			return new WP_Error( 'not_found', "Post {$id} not found." );
+		}
+
+		if ( ! $this->current_user_can_manage_any_post() && get_current_user_id() !== (int) $post->post_author ) {
+			return new WP_Error( 'insufficient_permission', 'You do not have permission to edit this post.' );
+		}
+
+		$valid = $this->validate_block_markup( $markup );
+
+		if ( is_wp_error( $valid ) ) {
+			return $valid;
+		}
+
+		$content = $post->post_content;
+		$ranges  = $this->get_top_level_block_ranges( $content );
+
+		if ( '' !== trim( $content ) && empty( $ranges ) ) {
+			return new WP_Error( 'unreadable_content', 'The post has no blocks, or its block comments are not balanced, so a position can\'t be found. Use 829-tools/update-post instead.' );
+		}
+
+		$position = isset( $input['position'] ) ? intval( $input['position'] ) : count( $ranges );
+
+		if ( $position < 0 || $position >= count( $ranges ) ) {
+			$position = count( $ranges );
+			$content  = '' === trim( $content ) ? $markup : rtrim( $content ) . "\n\n" . $markup;
+		} else {
+			$offset  = $ranges[ $position ][0];
+			$content = substr( $content, 0, $offset ) . $markup . "\n\n" . substr( $content, $offset );
+		}
+
+		$result = wp_update_post(
+			wp_slash(
+				array(
+					'ID'           => $id,
+					'post_content' => $content,
+				)
+			),
+			true
+		);
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$saved = parse_blocks( get_post_field( 'post_content', $id, 'raw' ) );
+
+		return array(
+			'post_id'          => $id,
+			'title'            => get_the_title( $id ),
+			'inserted_at'      => $position,
+			'top_level_blocks' => array_values( array_filter( array_column( $saved, 'blockName' ) ) ),
+			// Compare parsed blocks, not bytes: kses or ACF can re-encode markup on save without changing it.
+			'matches_sent'     => parse_blocks( $content ) === $saved,
+		);
+	}
+
+	/**
+	 * Execute callback: flush rewrite rules.
+	 *
+	 * @return array
+	 */
+	public function flush_rewrite_rules() {
+		flush_rewrite_rules( false );
+
+		return array(
+			'flushed' => true,
+			'rules'   => count( (array) get_option( 'rewrite_rules', array() ) ),
+		);
+	}
+
+	/**
+	 * Checks that markup is made of complete, balanced blocks only.
+	 *
+	 * @param  string $markup Serialized block markup.
+	 * @return true|WP_Error
+	 */
+	private function validate_block_markup( $markup ) {
+		if ( '' === $markup || ! has_blocks( $markup ) ) {
+			return new WP_Error( 'no_blocks', 'The markup contains no blocks.' );
+		}
+
+		foreach ( parse_blocks( $markup ) as $block ) {
+			// Text outside a block means a delimiter is missing or malformed.
+			if ( empty( $block['blockName'] ) && '' !== trim( $block['innerHTML'] ) ) {
+				return new WP_Error( 'invalid_markup', 'The markup has content outside a block. Check the block comments.' );
+			}
+		}
+
+		if ( empty( $this->get_top_level_block_ranges( $markup ) ) ) {
+			return new WP_Error( 'invalid_markup', 'The block comments are not balanced.' );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Finds each top-level block's byte range, so content can be spliced without re-serializing it.
+	 *
+	 * @param  string $content Serialized block markup.
+	 * @return array[] Start and end offsets per top-level block; empty when the delimiters don't balance.
+	 */
+	private function get_top_level_block_ranges( $content ) {
+		// Core's block delimiter pattern, from WP_Block_Parser::next_token().
+		$pattern = '/<!--\s+(?P<closer>\/)?wp:(?P<namespace>[a-z][a-z0-9_-]*\/)?(?P<name>[a-z][a-z0-9_-]*)\s+(?P<attrs>{(?:(?:[^}]+|}+(?=})|(?!}\s+\/?-->).)*+)?}\s+)?(?P<void>\/)?-->/s';
+		$ranges  = array();
+		$depth   = 0;
+		$start   = 0;
+
+		if ( ! preg_match_all( $pattern, $content, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) ) {
+			return array();
+		}
+
+		foreach ( $matches as $match ) {
+			$offset    = $match[0][1];
+			$end       = $offset + strlen( $match[0][0] );
+			$is_closer = isset( $match['closer'] ) && '/' === $match['closer'][0];
+			$is_void   = isset( $match['void'] ) && '/' === $match['void'][0];
+
+			if ( $is_closer ) {
+				--$depth;
+
+				if ( $depth < 0 ) {
+					return array();
+				}
+
+				if ( 0 === $depth ) {
+					$ranges[] = array( $start, $end );
+				}
+
+				continue;
+			}
+
+			if ( 0 === $depth ) {
+				$start = $offset;
+
+				if ( $is_void ) {
+					$ranges[] = array( $start, $end );
+				}
+			}
+
+			if ( ! $is_void ) {
+				++$depth;
+			}
+		}
+
+		return 0 === $depth ? $ranges : array();
 	}
 
 	/**

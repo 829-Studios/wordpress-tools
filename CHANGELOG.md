@@ -4,6 +4,13 @@ All notable changes to 829 Studios WordPress Tools are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `829-tools/insert-block` MCP ability: adds blocks to a post at a top-level position without resending the rest of its content, which is left exactly as it was. Uses the same permissions as `update-post`.
+- `829-tools/flush-rewrite-rules` MCP ability: rebuilds the rewrite rules, the same as saving **Settings → Permalinks**. For deploys that add or change post types, taxonomies, slugs or rewrites. Administrators and the MCP site manager role only.
+
 ## [1.19.0] - 2026-12-11
 
 ### Added
