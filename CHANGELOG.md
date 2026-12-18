@@ -10,6 +10,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Editors can now edit the privacy policy page, including with Quick Edit. WordPress normally limits this to administrators (super admins on multisite). Deleting the page and choosing which page is the privacy policy are still admin-only.
 
+### Fixed
+
+- The `get-media` and `upload-media` MCP abilities gave local uploads-folder links for an image's resized versions. On sites that offload media to a CDN those links returned 404. They now match the links WordPress itself uses.
+
 ## [1.19.0] - 2026-12-11
 
 ### Added
