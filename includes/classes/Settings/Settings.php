@@ -402,7 +402,7 @@ class Settings {
 			self::PAGE_SLUG,
 			[ $this, 'render_settings_page' ],
 			$this->get_menu_icon(),
-			3 // Between Dashboard (2) and the first separator (4).
+			2.1 // After Dashboard (2) and before anything pushed into 3, such as Propel's Theme Blocks.
 		);
 
 		foreach ( $this->get_tabs() as $tab => $config ) {
@@ -1027,7 +1027,7 @@ class Settings {
 		$address        = $settings['sender_rewrite_address'];
 		$domains        = SenderRewrite::normalize_domains( $settings['sender_rewrite_domains'] );
 		$domains_text   = implode( "\n", $domains );
-		$own_domains    = array_diff( $domains, SenderRewrite::without_site_domain( $domains ) );
+		$own_domains    = array_diff( $domains, SenderRewrite::without_exempt_domains( $domains ) );
 		$enabled_locked = defined( 'WPT_REWRITE_829_SENDER' ) || has_filter( 'wpt_rewrite_829_sender' );
 		$address_locked = defined( 'WPT_SENDER_REWRITE_ADDRESS' ) || has_filter( 'wpt_sender_rewrite_address' );
 		?>
@@ -1077,7 +1077,7 @@ class Settings {
 				<p class="description">
 					<?php
 					/* translators: %s: comma-separated list of domains */
-					echo esc_html( sprintf( __( 'Not rewritten here, because this site is on it: %s.', 'wordpress-tools' ), implode( ', ', $own_domains ) ) );
+					echo esc_html( sprintf( __( 'Not rewritten on this site: %s.', 'wordpress-tools' ), implode( ', ', $own_domains ) ) );
 					?>
 				</p>
 			<?php endif; ?>
@@ -1573,7 +1573,7 @@ class Settings {
 
 		if ( '' === $address ) {
 			$address = SenderRewrite::DEFAULT_ADDRESS;
-		} elseif ( ! SenderRewrite::is_valid_replacement( $address, SenderRewrite::without_site_domain( $sanitized['sender_rewrite_domains'] ) ) ) {
+		} elseif ( ! SenderRewrite::is_valid_replacement( $address, SenderRewrite::without_exempt_domains( $sanitized['sender_rewrite_domains'] ) ) ) {
 			add_settings_error(
 				'wpt_settings',
 				'wpt_sender_rewrite_address',
