@@ -52,6 +52,13 @@ class SenderRewrite {
 	const SENDING_DOMAINS = [ 'emailby829.com', '829email.com' ];
 
 	/**
+	 * Listed domains a site may still send as, keyed by the domain it runs on (subdomains included).
+	 */
+	const SITE_EXEMPTIONS = [
+		'829studios.com' => [ '829llc.com' ],
+	];
+
+	/**
 	 * Setup module
 	 */
 	public function setup() {
@@ -129,7 +136,7 @@ class SenderRewrite {
 	public static function get_matched_domains() {
 		$settings = Settings::get_settings();
 
-		return self::without_site_domain( self::normalize_domains( $settings['sender_rewrite_domains'] ) );
+		return self::without_exempt_domains( self::normalize_domains( $settings['sender_rewrite_domains'] ) );
 	}
 
 	/**
@@ -142,19 +149,26 @@ class SenderRewrite {
 	}
 
 	/**
-	 * Drop the domain this site is on, so a site still sends as its own domain.
+	 * Drop the domains this site may send as: the one it is on, plus its SITE_EXEMPTIONS.
 	 *
 	 * @param array $domains Normalized domains.
 	 * @return array
 	 */
-	public static function without_site_domain( $domains ) {
-		$host = self::get_site_host();
+	public static function without_exempt_domains( $domains ) {
+		$host   = self::get_site_host();
+		$exempt = [];
+
+		foreach ( self::SITE_EXEMPTIONS as $site => $allowed ) {
+			if ( self::domain_in_list( $host, [ $site ] ) ) {
+				$exempt = array_merge( $exempt, $allowed );
+			}
+		}
 
 		return array_values(
 			array_filter(
 				$domains,
-				function ( $domain ) use ( $host ) {
-					return ! self::domain_in_list( $host, [ $domain ] );
+				function ( $domain ) use ( $host, $exempt ) {
+					return ! self::domain_in_list( $host, [ $domain ] ) && ! in_array( $domain, $exempt, true );
 				}
 			)
 		);
