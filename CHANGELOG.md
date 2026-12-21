@@ -15,6 +15,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - The `get-media` and `upload-media` MCP abilities gave local uploads-folder links for an image's resized versions. On sites that offload media to a CDN those links returned 404. They now match the links WordPress itself uses.
+- 829 Settings now sits directly under Dashboard in the admin menu on every site. On sites where another plugin or theme reorders the menu it was pushed to the bottom, and elsewhere it sat above Dashboard.
 
 ## [1.19.0] - 2026-12-11
 

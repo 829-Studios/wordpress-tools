@@ -403,7 +403,30 @@ class Settings {
 			);
 		}
 
+		// Other plugins reorder the menu and push unknown items to the bottom, so set the position last.
+		add_filter( 'custom_menu_order', '__return_true', PHP_INT_MAX );
+		add_filter( 'menu_order', [ $this, 'place_menu_after_dashboard' ], PHP_INT_MAX );
+
 		$this->maybe_redirect_legacy_url();
+	}
+
+	/**
+	 * Put 829 Settings directly under Dashboard.
+	 *
+	 * @param array $menu_order Menu slugs in display order.
+	 * @return array
+	 */
+	public function place_menu_after_dashboard( $menu_order ) {
+		if ( ! is_array( $menu_order ) ) {
+			return $menu_order;
+		}
+
+		$menu_order = array_values( array_diff( $menu_order, [ self::PAGE_SLUG ] ) );
+		$dashboard  = array_search( 'index.php', $menu_order, true );
+
+		array_splice( $menu_order, false === $dashboard ? 0 : $dashboard + 1, 0, [ self::PAGE_SLUG ] );
+
+		return $menu_order;
 	}
 
 	/**
