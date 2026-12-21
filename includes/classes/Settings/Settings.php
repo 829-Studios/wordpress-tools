@@ -1558,7 +1558,7 @@ class Settings {
 				sprintf(
 					/* translators: 1: rejected email address, 2: default email address */
 					__( '%1$s is not a valid replacement address, or is on a domain being rewritten. Using %2$s instead.', 'wordpress-tools' ),
-					$address,
+					esc_html( $address ), // settings_errors() prints messages unescaped.
 					SenderRewrite::DEFAULT_ADDRESS
 				)
 			);

@@ -176,7 +176,8 @@ class SenderRewrite {
 
 			$domain = strtolower( trim( $domain, " \t\n\r\0\x0B@." ) );
 
-			if ( '' === $domain || ! preg_match( '/^[a-z0-9.-]+$/', $domain ) || self::domain_in_list( $domain, self::SENDING_DOMAINS ) ) {
+			// At least one dot, so a bare TLD like "net" can't match every address under it.
+			if ( '' === $domain || ! preg_match( '/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $domain ) || self::domain_in_list( $domain, self::SENDING_DOMAINS ) ) {
 				continue;
 			}
 
