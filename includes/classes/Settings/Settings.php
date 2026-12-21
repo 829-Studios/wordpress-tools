@@ -388,7 +388,7 @@ class Settings {
 			self::PAGE_SLUG,
 			[ $this, 'render_settings_page' ],
 			$this->get_menu_icon(),
-			1
+			3 // Between Dashboard (2) and the first separator (4).
 		);
 
 		foreach ( $this->get_tabs() as $tab => $config ) {
@@ -403,8 +403,7 @@ class Settings {
 			);
 		}
 
-		// Other plugins reorder the menu and push unknown items to the bottom, so set the position last.
-		add_filter( 'custom_menu_order', '__return_true', PHP_INT_MAX );
+		// Plugins that turn on custom_menu_order push unlisted items to the bottom, so reposition last.
 		add_filter( 'menu_order', [ $this, 'place_menu_after_dashboard' ], PHP_INT_MAX );
 
 		$this->maybe_redirect_legacy_url();
