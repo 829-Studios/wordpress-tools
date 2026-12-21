@@ -2847,11 +2847,7 @@ class MCP {
 				$data['height']    = $meta['height'] ?? null;
 				$data['file_size'] = $meta['filesize'] ?? ( file_exists( get_attached_file( $post->ID ) ) ? filesize( get_attached_file( $post->ID ) ) : null );
 
-				// All registered sizes.
-				$sizes      = $meta['sizes'] ?? array();
-				$upload_dir = wp_upload_dir();
-				$base_url   = $upload_dir['baseurl'];
-				$subdir     = dirname( $meta['file'] ?? '' );
+				$sizes = $meta['sizes'] ?? array();
 
 				$data['sizes'] = array(
 					'full' => array(
@@ -2862,8 +2858,11 @@ class MCP {
 				);
 
 				foreach ( $sizes as $size_name => $size_data ) {
+					// Ask core for the URL so offload/CDN plugins can filter it.
+					$src = wp_get_attachment_image_src( $post->ID, $size_name );
+
 					$data['sizes'][ $size_name ] = array(
-						'url'    => trailingslashit( $base_url ) . trailingslashit( $subdir ) . $size_data['file'],
+						'url'    => $src ? $src[0] : str_replace( wp_basename( $url ), $size_data['file'], $url ),
 						'width'  => $size_data['width'],
 						'height' => $size_data['height'],
 					);
