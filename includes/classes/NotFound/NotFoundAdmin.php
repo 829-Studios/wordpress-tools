@@ -274,15 +274,8 @@ class NotFoundAdmin {
 		header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
 
 		$handle = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
-		NotFoundCsv::write(
-			$handle,
-			[
-				[
-					'site' => '',
-					'rows' => $rows,
-				],
-			]
-		);
+		NotFoundCsv::write_header( $handle, false );
+		NotFoundCsv::write_rows( $handle, $rows );
 		fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		exit;
 	}

@@ -52,14 +52,13 @@ class NotFoundCsv {
 	}
 
 	/**
-	 * Write the header and rows to an open file handle.
+	 * Write the header row, preceded by a BOM so Excel reads non-ASCII paths as UTF-8.
 	 *
-	 * @param resource $handle   Writable handle.
-	 * @param array[]  $sections Each with 'rows' from get_rows() and 'site' (a URL, or '' to omit the Site column).
+	 * @param resource $handle    Writable handle.
+	 * @param bool     $with_site Whether rows start with a Site column.
 	 */
-	public static function write( $handle, $sections ) {
-		$with_site = '' !== $sections[0]['site'];
-		$header    = [
+	public static function write_header( $handle, $with_site ) {
+		$header = [
 			__( 'URL', 'wordpress-tools' ),
 			__( 'Hits', 'wordpress-tools' ),
 			__( 'Linked From', 'wordpress-tools' ),
@@ -68,15 +67,29 @@ class NotFoundCsv {
 			__( 'Last Seen', 'wordpress-tools' ),
 		];
 
-		// BOM so Excel reads non-ASCII paths as UTF-8.
 		fwrite( $handle, "\xEF\xBB\xBF" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
 		self::put( $handle, $with_site ? array_merge( [ __( 'Site', 'wordpress-tools' ) ], $header ) : $header );
+	}
 
-		foreach ( $sections as $section ) {
-			foreach ( $section['rows'] as $row ) {
-				self::put( $handle, $with_site ? array_merge( [ $section['site'] ], $row ) : $row );
+	/**
+	 * Write rows from get_rows(), stopping once the file reaches $max_bytes.
+	 *
+	 * @param resource $handle    Writable handle.
+	 * @param array[]  $rows      From get_rows().
+	 * @param string   $site      Site column value, or '' for none.
+	 * @param int      $max_bytes Size limit, or 0 for none. Needs a seekable handle.
+	 * @return bool Whether every row was written.
+	 */
+	public static function write_rows( $handle, $rows, $site = '', $max_bytes = 0 ) {
+		foreach ( $rows as $row ) {
+			if ( $max_bytes && ftell( $handle ) >= $max_bytes ) {
+				return false;
 			}
+
+			self::put( $handle, '' !== $site ? array_merge( [ $site ], $row ) : $row );
 		}
+
+		return true;
 	}
 
 	/**
