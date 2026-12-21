@@ -8,6 +8,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Sender rewrite, on by default. When a site sends mail from an address on an 829-owned domain such as `829llc.com` or `829studios.com` (or a subdomain), the From address is replaced with `no-reply@emailby829.com`. A site's own domain is never rewritten, so `829studios.com` still sends as itself. The From name, recipients and the site's admin email are untouched. A Reply-To on one of those domains is replaced as well; any other Reply-To, such as the person who filled out a form, is kept. Set the replacement address and the domains under **829 Settings → Email**, or override with `WPT_REWRITE_829_SENDER` / `WPT_SENDER_REWRITE_ADDRESS` or the `wpt_rewrite_829_sender` / `wpt_sender_rewrite_address` filters.
 - Editors can now edit the privacy policy page, including with Quick Edit. WordPress normally limits this to administrators (super admins on multisite). Deleting the page and choosing which page is the privacy policy are still admin-only.
 
 ## [1.19.0] - 2026-12-11
