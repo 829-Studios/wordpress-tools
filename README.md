@@ -121,7 +121,7 @@ add_filter(
 Many sites have `dev@829llc.com` as the admin email, and form plugins use it as the From address when a notification has none. When WordPress sends mail whose From address is on an 829-owned domain, the address is replaced with `no-reply@emailby829.com`. On by default.
 
 - **Matched:** these domains and their subdomains, case-insensitively. The list is editable: `829analytics.com`, `829.dev`, `829digital.com`, `829inc.com`, `829llc.com`, `829studio.co`, `829studios.co`, `829-studios.com`, `829studios.com`, `829studios.org`, `829worldwide.com`, `sbscomms.com`, `sbscomms.net`, `strangebrewstrategies.com`.
-- **The site's own domain:** a listed domain is skipped on a site that runs on it (or on a subdomain of it), so `829studios.com` still sends as `829studios.com`. The other listed domains are still rewritten there.
+- **The site's own domain:** a listed domain is skipped on a site that runs on it (or on a subdomain of it), so `829studios.com` still sends as `829studios.com`. The other listed domains are still rewritten there, except that `829studios.com` may also send as `829llc.com`.
 - **Never matched:** 829's sending domains, `emailby829.com` and `829email.com`, and the replacement address's own domain, even if added to the list.
 - **Changed:** only the From email address. The From name, To, Cc, Bcc, subject, body and attachments are left alone, and so is the site's admin email.
 - **Replies:** a Reply-To on a matched domain is replaced with the replacement address too, whatever the From address is. Any other Reply-To (for example the person who filled out a form) is kept, and no Reply-To is ever added, so a message without one is answered to its From address.
