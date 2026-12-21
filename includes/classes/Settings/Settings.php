@@ -146,7 +146,7 @@ class Settings {
 	 *
 	 * @return bool
 	 */
-	protected function can_access_settings() {
+	public function can_access_settings() {
 		// Check proper capability based on network activation
 		if ( WPT_IS_NETWORK ) {
 			if ( ! current_user_can( 'manage_network_options' ) ) {

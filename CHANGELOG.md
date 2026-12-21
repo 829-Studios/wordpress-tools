@@ -9,7 +9,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - Sender rewrite, on by default. When a site sends mail from an address on an 829-owned domain such as `829llc.com` or `829studios.com` (or a subdomain), the From address is replaced with `no-reply@emailby829.com`. A site's own domain is never rewritten, so `829studios.com` still sends as itself. The From name, recipients and the site's admin email are untouched. A Reply-To on one of those domains is replaced as well; any other Reply-To, such as the person who filled out a form, is kept. Set the replacement address and the domains under **829 Settings → Email**, or override with `WPT_REWRITE_829_SENDER` / `WPT_SENDER_REWRITE_ADDRESS` or the `wpt_rewrite_829_sender` / `wpt_sender_rewrite_address` filters.
+- **Export CSV** button on **829 Settings → 404 Monitoring**, which downloads every logged 404 for the selected period and site, not just the 100 shown in the table.
+- When the daily 404 report email has more URLs than it lists (50 per site), it now attaches a CSV with the full list.
 - Editors can now edit the privacy policy page, including with Quick Edit. WordPress normally limits this to administrators (super admins on multisite). Deleting the page and choosing which page is the privacy policy are still admin-only.
+- `829-tools/insert-block` MCP ability: adds blocks to a post at a top-level position without resending the rest of its content. The existing blocks are kept as written, not rebuilt from parsed blocks (users without the `unfiltered_html` capability still get WordPress's usual filtering on save, as in the editor). Uses the same permissions as `update-post`.
+- `829-tools/flush-rewrite-rules` MCP ability: rebuilds the rewrite rules, the same as saving **Settings → Permalinks**. For deploys that add or change post types, taxonomies, slugs or rewrites. Administrators and the MCP site manager role only.
+
+### Fixed
+
+- The `get-media` and `upload-media` MCP abilities gave local uploads-folder links for an image's resized versions. On sites that offload media to a CDN those links returned 404. They now match the links WordPress itself uses.
 
 ## [1.19.0] - 2026-12-11
 
