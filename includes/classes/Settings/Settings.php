@@ -402,7 +402,7 @@ class Settings {
 			self::PAGE_SLUG,
 			[ $this, 'render_settings_page' ],
 			$this->get_menu_icon(),
-			1
+			3 // Between Dashboard (2) and the first separator (4).
 		);
 
 		foreach ( $this->get_tabs() as $tab => $config ) {
@@ -417,7 +417,29 @@ class Settings {
 			);
 		}
 
+		// Plugins that turn on custom_menu_order push unlisted items to the bottom, so reposition last.
+		add_filter( 'menu_order', [ $this, 'place_menu_after_dashboard' ], PHP_INT_MAX );
+
 		$this->maybe_redirect_legacy_url();
+	}
+
+	/**
+	 * Put 829 Settings directly under Dashboard.
+	 *
+	 * @param array $menu_order Menu slugs in display order.
+	 * @return array
+	 */
+	public function place_menu_after_dashboard( $menu_order ) {
+		if ( ! is_array( $menu_order ) ) {
+			return $menu_order;
+		}
+
+		$menu_order = array_values( array_diff( $menu_order, [ self::PAGE_SLUG ] ) );
+		$dashboard  = array_search( 'index.php', $menu_order, true );
+
+		array_splice( $menu_order, false === $dashboard ? 0 : $dashboard + 1, 0, [ self::PAGE_SLUG ] );
+
+		return $menu_order;
 	}
 
 	/**
