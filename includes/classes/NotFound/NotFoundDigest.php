@@ -171,7 +171,24 @@ class NotFoundDigest {
 		$report['site_url']   = home_url( '/' );
 		$report['date_label'] = wp_date( get_option( 'date_format' ), $yesterday->getTimestamp() );
 
+		// Built here, while switched to the site, so the CSV's times use its timezone.
+		$full_urls = self::is_truncated( $report )
+			? NotFoundLog::instance()->get_report( $date, $date, NotFoundCsv::MAX_URLS )['urls']
+			: $report['urls'];
+
+		$report['csv_rows'] = NotFoundCsv::get_rows( $full_urls );
+
 		return $report;
+	}
+
+	/**
+	 * Whether a section has more URLs than the email lists.
+	 *
+	 * @param array $section From get_sections().
+	 * @return bool
+	 */
+	private static function is_truncated( $section ) {
+		return $section['total_urls'] > count( $section['urls'] );
 	}
 
 	/**
@@ -193,21 +210,73 @@ class NotFoundDigest {
 			$sections[0]['date_label']
 		);
 
-		return wp_mail(
+		$attachment = $this->create_attachment( $sections );
+
+		$sent = wp_mail(
 			$recipients,
 			$subject,
-			$this->render( $sections ),
-			[ 'Content-Type: text/html; charset=UTF-8' ]
+			$this->render( $sections, ! empty( $attachment ) ),
+			[ 'Content-Type: text/html; charset=UTF-8' ],
+			$attachment
 		);
+
+		foreach ( $attachment as $path ) {
+			wp_delete_file( $path );
+		}
+
+		return $sent;
+	}
+
+	/**
+	 * Write every listed site's full report to a temporary CSV, if any site has more URLs than the email shows.
+	 *
+	 * @param array[] $sections From get_sections().
+	 * @return string[] Attachment for wp_mail(), keyed by file name, or empty.
+	 */
+	private function create_attachment( $sections ) {
+		if ( ! array_filter( $sections, [ __CLASS__, 'is_truncated' ] ) ) {
+			return [];
+		}
+
+		$host = self::is_network_report()
+			? get_network()->domain
+			: (string) wp_parse_url( $sections[0]['site_url'], PHP_URL_HOST );
+		$name = sanitize_file_name( sprintf( '404s-%s-%s.csv', $host, $sections[0]['from'] ) );
+		$dir  = get_temp_dir();
+		$path = $dir . wp_unique_filename( $dir, $name );
+
+		$handle = fopen( $path, 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+
+		if ( ! $handle ) {
+			return [];
+		}
+
+		NotFoundCsv::write(
+			$handle,
+			array_map(
+				function ( $section ) {
+					return [
+						'site' => self::is_network_report() ? $section['site_url'] : '',
+						'rows' => $section['csv_rows'],
+					];
+				},
+				$sections
+			)
+		);
+		fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+
+		// WordPress 6.2+ uses the key as the attachment's file name.
+		return [ $name => $path ];
 	}
 
 	/**
 	 * Render the email body.
 	 *
 	 * @param array[] $sections From get_sections().
+	 * @param bool    $attached Whether the full list is attached as CSV.
 	 * @return string
 	 */
-	private function render( $sections ) {
+	private function render( $sections, $attached ) {
 		$cell = 'padding: 6px 8px; border-bottom: 1px solid #f0f0f1; vertical-align: top;';
 
 		ob_start();
@@ -259,7 +328,9 @@ class NotFoundDigest {
 						echo esc_html(
 							sprintf(
 								/* translators: %s: number of URLs not listed */
-								_n( '…and %s more URL.', '…and %s more URLs.', $more, 'wordpress-tools' ),
+								$attached
+									? _n( '…and %s more URL, listed in the attached CSV.', '…and %s more URLs, listed in the attached CSV.', $more, 'wordpress-tools' )
+									: _n( '…and %s more URL.', '…and %s more URLs.', $more, 'wordpress-tools' ),
 								number_format_i18n( $more )
 							)
 						);

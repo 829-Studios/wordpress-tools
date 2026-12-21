@@ -8,6 +8,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Export CSV** button on **829 Settings → 404 Monitoring**, which downloads every logged 404 for the selected period and site, not just the 100 shown in the table.
+- When the daily 404 report email has more URLs than it lists (50 per site), it now attaches a CSV with the full list.
 - Editors can now edit the privacy policy page, including with Quick Edit. WordPress normally limits this to administrators (super admins on multisite). Deleting the page and choosing which page is the privacy policy are still admin-only.
 
 ## [1.19.0] - 2026-12-11
