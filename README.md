@@ -263,7 +263,7 @@ The pre-release is built from your branch, published as `<version>-beta.<run>.<b
 
 `main` is the next version in progress. Merging to it ships nothing; sites only update when a release is published.
 
-1. **Start the cycle** with a PR that bumps `main` right after the previous release. Pre-release builds are numbered from it.
+1. **Start the cycle** with a PR that bumps `main` right after the previous release and adds an empty `## [Unreleased]` heading to the CHANGELOG, so feature PRs don't each add it. Pre-release builds are numbered from the bump.
    ```bash
    npm run set-version 1.15.0    # updates the plugin header, WPT_VERSION and package.json
    ```
