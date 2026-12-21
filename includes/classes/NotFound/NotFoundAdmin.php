@@ -8,6 +8,7 @@
 namespace WordPressTools\NotFound;
 
 use WordPressTools\Singleton;
+use WordPressTools\Settings\Settings;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -49,10 +50,19 @@ class NotFoundAdmin {
 	const LIMIT = 100;
 
 	/**
+	 * Nonce action for the CSV export.
+	 *
+	 * @var string
+	 */
+	const EXPORT_NONCE = 'wpt_export_404s';
+
+	/**
 	 * Setup module
 	 */
 	public function setup() {
 		add_action( 'wpt_settings_after_form', [ $this, 'render' ] );
+		// Runs before the page sends any output, so the download can set its own headers.
+		add_action( 'admin_init', [ $this, 'maybe_export' ] );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_assets' ] );
 		add_action( 'network_admin_enqueue_scripts', [ $this, 'enqueue_assets' ] );
 	}
@@ -206,7 +216,20 @@ class NotFoundAdmin {
 			switch_to_blog( $site_id );
 		}
 
-		$this->render_report( NotFoundLog::instance()->get_recent_report( $days, self::LIMIT ) );
+		$export_url = wp_nonce_url(
+			$this->get_url(
+				array_merge(
+					$filters,
+					[
+						'days'       => $days,
+						'wpt_export' => 'csv',
+					]
+				)
+			),
+			self::EXPORT_NONCE
+		);
+
+		$this->render_report( NotFoundLog::instance()->get_recent_report( $days, self::LIMIT ), $export_url );
 
 		if ( $switched ) {
 			restore_current_blog();
@@ -214,11 +237,56 @@ class NotFoundAdmin {
 	}
 
 	/**
+	 * Download the selected period and site as CSV.
+	 */
+	public function maybe_export() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Checked below once we know this is an export.
+		if ( ! isset( $_GET['page'], $_GET['wpt_export'] ) || 'wpt-829-settings-' . self::TAB !== $_GET['page'] ) {
+			return;
+		}
+
+		check_admin_referer( self::EXPORT_NONCE );
+
+		if ( ! Settings::instance()->can_access_settings() ) {
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'wordpress-tools' ), 403 );
+		}
+
+		$network  = WPT_IS_NETWORK && is_multisite();
+		$site_id  = $network ? $this->get_site_id( $this->get_network_sites() ) : get_current_blog_id();
+		$switched = $network && get_current_blog_id() !== $site_id;
+
+		if ( $switched ) {
+			switch_to_blog( $site_id );
+		}
+
+		$report = NotFoundLog::instance()->get_recent_report( $this->get_days(), NotFoundCsv::MAX_URLS );
+		$rows   = NotFoundCsv::get_rows( $report['urls'] );
+		$host   = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+
+		if ( $switched ) {
+			restore_current_blog();
+		}
+
+		$filename = sanitize_file_name( sprintf( '404s-%s-%s-to-%s.csv', $host, $report['from'], $report['to'] ) );
+
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
+
+		$handle = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		NotFoundCsv::write_header( $handle, false );
+		NotFoundCsv::write_rows( $handle, $rows );
+		fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		exit;
+	}
+
+	/**
 	 * Render the summary and table for one site's report.
 	 *
-	 * @param array $report From NotFoundLog::get_recent_report().
+	 * @param array  $report     From NotFoundLog::get_recent_report().
+	 * @param string $export_url CSV download link for this report.
 	 */
-	private function render_report( $report ) {
+	private function render_report( $report, $export_url ) {
 		$date_format = get_option( 'date_format' );
 		$time_format = get_option( 'time_format' );
 
@@ -251,6 +319,10 @@ class NotFoundAdmin {
 				)
 			);
 			?>
+		</p>
+
+		<p>
+			<a href="<?php echo esc_url( $export_url ); ?>" class="button"><?php esc_html_e( 'Export CSV', 'wordpress-tools' ); ?></a>
 		</p>
 
 		<table class="widefat striped wpt-404-log">
@@ -300,7 +372,7 @@ class NotFoundAdmin {
 				echo esc_html(
 					sprintf(
 						/* translators: 1: number of URLs shown, 2: total URLs */
-						__( 'Showing the %1$s most-visited of %2$s URLs.', 'wordpress-tools' ),
+						__( 'Showing the %1$s most-visited of %2$s URLs. Export CSV for the full list.', 'wordpress-tools' ),
 						number_format_i18n( count( $report['urls'] ) ),
 						number_format_i18n( $report['total_urls'] )
 					)

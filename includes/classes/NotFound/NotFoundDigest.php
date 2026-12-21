@@ -40,11 +40,26 @@ class NotFoundDigest {
 	const MAX_URLS = 50;
 
 	/**
+	 * Attachment size limit; base64 grows it by a third, and many mail providers cap messages at 10 MB.
+	 *
+	 * @var int
+	 */
+	const MAX_ATTACHMENT_BYTES = 5242880;
+
+	/**
+	 * Cron hook that deletes a sent attachment.
+	 *
+	 * @var string
+	 */
+	const CLEANUP_HOOK = 'wpt_404_digest_cleanup';
+
+	/**
 	 * Setup module
 	 */
 	public function setup() {
 		add_action( 'init', [ $this, 'schedule' ] );
 		add_action( self::CRON_HOOK, [ $this, 'send_scheduled' ] );
+		add_action( self::CLEANUP_HOOK, [ $this, 'delete_attachment' ] );
 	}
 
 	/**
@@ -61,6 +76,18 @@ class NotFoundDigest {
 	 */
 	public static function deactivate() {
 		wp_clear_scheduled_hook( self::CRON_HOOK );
+	}
+
+	/**
+	 * Delete a temporary attachment once mailer queues have had time to send it.
+	 *
+	 * @param string $path File path.
+	 */
+	public function delete_attachment( $path ) {
+		// Cron args are stored in the database, so only ever delete our own temp files.
+		if ( 0 === strpos( basename( $path ), '404s-' ) && dirname( $path ) === untrailingslashit( get_temp_dir() ) ) {
+			wp_delete_file( $path );
+		}
 	}
 
 	/**
@@ -167,11 +194,22 @@ class NotFoundDigest {
 			return null;
 		}
 
+		$report['blog_id']    = get_current_blog_id();
 		$report['site_name']  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 		$report['site_url']   = home_url( '/' );
 		$report['date_label'] = wp_date( get_option( 'date_format' ), $yesterday->getTimestamp() );
 
 		return $report;
+	}
+
+	/**
+	 * Whether a section has more URLs than the email lists.
+	 *
+	 * @param array $section From get_sections().
+	 * @return bool
+	 */
+	private static function is_truncated( $section ) {
+		return $section['total_urls'] > count( $section['urls'] );
 	}
 
 	/**
@@ -193,27 +231,104 @@ class NotFoundDigest {
 			$sections[0]['date_label']
 		);
 
-		return wp_mail(
-			$recipients,
-			$subject,
-			$this->render( $sections ),
-			[ 'Content-Type: text/html; charset=UTF-8' ]
-		);
+		$headers    = [ 'Content-Type: text/html; charset=UTF-8' ];
+		$attachment = $this->create_attachment( $sections );
+
+		if ( ! $attachment ) {
+			return wp_mail( $recipients, $subject, $this->render( $sections ), $headers );
+		}
+
+		// WordPress 6.2+ uses the key as the attachment's file name.
+		$sent = wp_mail( $recipients, $subject, $this->render( $sections, $attachment ), $headers, [ $attachment['name'] => $attachment['path'] ] );
+
+		// Queued mailers (e.g. WP Offload SES) read the file after wp_mail() returns.
+		wp_schedule_single_event( time() + DAY_IN_SECONDS, self::CLEANUP_HOOK, [ $attachment['path'] ] );
+
+		// A provider may refuse the attachment, so still send the report without it.
+		return $sent || wp_mail( $recipients, $subject, $this->render( $sections ), $headers );
+	}
+
+	/**
+	 * Write every site's full report to a temporary CSV, if any site has more URLs than the email shows.
+	 *
+	 * @param array[] $sections From get_sections().
+	 * @return array|null {
+	 *     @type string $name   File name to show.
+	 *     @type string $path   Temporary file path.
+	 *     @type bool[] $listed Per section index, whether all its URLs fit in the file.
+	 * }
+	 */
+	private function create_attachment( $sections ) {
+		if ( ! array_filter( $sections, [ __CLASS__, 'is_truncated' ] ) ) {
+			return null;
+		}
+
+		$network = self::is_network_report();
+		$host    = $network ? get_network()->domain : (string) wp_parse_url( $sections[0]['site_url'], PHP_URL_HOST );
+		$name    = sanitize_file_name( sprintf( '404s-%s-%s.csv', $host, $sections[0]['from'] ) );
+		$dir     = get_temp_dir();
+		$path    = $dir . wp_unique_filename( $dir, $name );
+		$handle  = fopen( $path, 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+
+		if ( ! $handle ) {
+			return null;
+		}
+
+		NotFoundCsv::write_header( $handle, $network );
+
+		$listed = [];
+
+		// One site at a time, so only one site's full list is in memory.
+		foreach ( $sections as $i => $section ) {
+			if ( in_array( false, $listed, true ) ) {
+				$listed[ $i ] = false;
+				continue;
+			}
+
+			$switched = $network && get_current_blog_id() !== $section['blog_id'];
+
+			if ( $switched ) {
+				switch_to_blog( $section['blog_id'] );
+			}
+
+			// Formatted while switched, so times use the site's timezone.
+			$urls = self::is_truncated( $section )
+				? NotFoundLog::instance()->get_report( $section['from'], $section['to'], NotFoundCsv::MAX_URLS )['urls']
+				: $section['urls'];
+			$rows = NotFoundCsv::get_rows( $urls );
+
+			if ( $switched ) {
+				restore_current_blog();
+			}
+
+			$listed[ $i ] = NotFoundCsv::write_rows( $handle, $rows, $network ? $section['site_url'] : '', self::MAX_ATTACHMENT_BYTES );
+
+			unset( $urls, $rows );
+		}
+
+		fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+
+		return [
+			'name'   => $name,
+			'path'   => $path,
+			'listed' => $listed,
+		];
 	}
 
 	/**
 	 * Render the email body.
 	 *
-	 * @param array[] $sections From get_sections().
+	 * @param array[]    $sections   From get_sections().
+	 * @param array|null $attachment From create_attachment(), or null if none is attached.
 	 * @return string
 	 */
-	private function render( $sections ) {
+	private function render( $sections, $attachment = null ) {
 		$cell = 'padding: 6px 8px; border-bottom: 1px solid #f0f0f1; vertical-align: top;';
 
 		ob_start();
 		?>
 		<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 14px; line-height: 1.5; color: #1d2327; max-width: 760px;">
-			<?php foreach ( $sections as $section ) : ?>
+			<?php foreach ( $sections as $i => $section ) : ?>
 				<?php if ( self::is_network_report() ) : ?>
 					<h2 style="font-size: 18px; margin: 24px 0 4px;">
 						<a href="<?php echo esc_url( $section['site_url'] ); ?>" style="color: #1d2327;"><?php echo esc_html( $section['site_name'] ); ?></a>
@@ -259,7 +374,9 @@ class NotFoundDigest {
 						echo esc_html(
 							sprintf(
 								/* translators: %s: number of URLs not listed */
-								_n( '…and %s more URL.', '…and %s more URLs.', $more, 'wordpress-tools' ),
+								! empty( $attachment['listed'][ $i ] )
+									? _n( '…and %s more URL, listed in the attached CSV.', '…and %s more URLs, listed in the attached CSV.', $more, 'wordpress-tools' )
+									: _n( '…and %s more URL.', '…and %s more URLs.', $more, 'wordpress-tools' ),
 								number_format_i18n( $more )
 							)
 						);
@@ -269,6 +386,9 @@ class NotFoundDigest {
 			<?php endforeach; ?>
 
 			<p style="margin-top: 24px; color: #646970; font-size: 12px;">
+				<?php if ( $attachment && in_array( false, $attachment['listed'], true ) ) : ?>
+					<?php esc_html_e( 'The attached CSV was cut short to keep this email under mail size limits.', 'wordpress-tools' ); ?><br>
+				<?php endif; ?>
 				<?php esc_html_e( '"New" means the URL hadn\'t returned a 404 in the previous 30 days. "Linked from" is the last page a visitor came from, when their browser shared it.', 'wordpress-tools' ); ?><br>
 				<?php esc_html_e( 'Sent daily by 829 Studios. To change who receives this report, contact 829 Studios.', 'wordpress-tools' ); ?>
 			</p>
