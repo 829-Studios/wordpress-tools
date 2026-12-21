@@ -116,6 +116,32 @@ add_filter(
 
 > Counts only include requests that reach WordPress. 404s served from the host's page cache, or missing static files the web server answers directly, aren't counted.
 
+## Sender Rewrite
+
+Many sites have `dev@829llc.com` as the admin email, and form plugins use it as the From address when a notification has none. When WordPress sends mail whose From address is on an 829-owned domain, the address is replaced with `no-reply@emailby829.com`. On by default.
+
+- **Matched:** these domains and their subdomains, case-insensitively. The list is editable: `829analytics.com`, `829.dev`, `829digital.com`, `829inc.com`, `829llc.com`, `829studio.co`, `829studios.co`, `829-studios.com`, `829studios.com`, `829studios.org`, `829worldwide.com`, `sbscomms.com`, `sbscomms.net`, `strangebrewstrategies.com`.
+- **The site's own domain:** a listed domain is skipped on a site that runs on it (or on a subdomain of it), so `829studios.com` still sends as `829studios.com`. The other listed domains are still rewritten there.
+- **Never matched:** 829's sending domains, `emailby829.com` and `829email.com`, and the replacement address's own domain, even if added to the list.
+- **Changed:** only the From email address. The From name, To, Cc, Bcc, subject, body and attachments are left alone, and so is the site's admin email.
+- **Replies:** a Reply-To on a matched domain is replaced with the replacement address too, whatever the From address is. Any other Reply-To (for example the person who filled out a form) is kept, and no Reply-To is ever added, so a message without one is answered to its From address.
+- **Where:** the `wp_mail` arguments (a `From:` header), the `wp_mail_from` filter and `phpmailer_init`, all at the latest priority. A mailer plugin that forces its own From address still wins.
+- **Settings:** **829 Settings → Email**. An empty or invalid replacement address, or one on a matched domain, falls back to the default.
+
+A constant wins over a filter, which wins over the saved setting:
+
+| | Constant | Filter |
+|---|---|---|
+| On/off | `WPT_REWRITE_829_SENDER` | `wpt_rewrite_829_sender` |
+| Replacement address | `WPT_SENDER_REWRITE_ADDRESS` | `wpt_sender_rewrite_address` |
+
+```php
+define( 'WPT_REWRITE_829_SENDER', false );
+add_filter( 'wpt_sender_rewrite_address', fn() => 'no-reply@example.com' );
+```
+
+> The mail service must be allowed to send for the replacement domain. That is DNS and mail-service setup outside this plugin.
+
 ## Requirements
 
 - PHP 7.4 or higher
@@ -133,7 +159,7 @@ add_filter(
 
 ## Configuration
 
-All settings are managed through the **829 Settings** menu, split into tabs (Login & Security, Permissions, Content, Visibility, 404 Monitoring, Integrations, Updates):
+All settings are managed through the **829 Settings** menu, split into tabs (Login & Security, Permissions, Content, Visibility, 404 Monitoring, Email, Integrations, Updates):
 
 - **Allow 829 Studios SSO**: Enable/disable SSO authentication
 - **Disable Comments**: Remove comment functionality site-wide
@@ -145,6 +171,7 @@ All settings are managed through the **829 Settings** menu, split into tabs (Log
 - **Require Login to View Site**: Require a WordPress login to view the site (staging/dev only)
 - **Limit Login Attempts**: Enable/disable login attempt limiting (enabled by default)
 - **404 Monitoring**: Log 404s (enabled by default) and choose who gets the daily 404 report email
+- **Rewrite 829 Sender Addresses**: Replace 829-owned From addresses on outgoing mail (enabled by default; see [Sender Rewrite](#sender-rewrite))
 - **Plugin Update Channel**: Which builds this site updates to — Stable, Beta, or a single branch (see [Releases](#releases))
 
 ## Constants
@@ -160,6 +187,10 @@ The following constants can be defined in `wp-config.php` to customize plugin be
 
 ### Require Login
 - `WPT_REQUIRE_LOGIN` (default: not set) - `true` requires login to view the site on any environment, including production; `false` turns it off. Overrides the settings page, and survives staging refreshes from production. Purge the page cache after turning it on so previously cached pages aren't served
+
+### Sender Rewrite
+- `WPT_REWRITE_829_SENDER` (default: not set) - `true` or `false` turns the sender rewrite on or off. Overrides the settings page
+- `WPT_SENDER_REWRITE_ADDRESS` (default: not set) - The replacement From address. Overrides the settings page. See [Sender Rewrite](#sender-rewrite)
 
 ### Updates
 - `WPT_UPDATE_CHANNEL` (default: `stable`) - Which builds this site updates to. Overrides the settings page. See [Releases](#releases)

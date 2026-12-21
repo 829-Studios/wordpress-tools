@@ -42,6 +42,7 @@ use WordPressTools\NotFound\NotFoundDigest;
 use WordPressTools\NotFound\NotFoundAdmin;
 use WordPressTools\RandomContent\RandomContent;
 use WordPressTools\GravityFormsRecaptcha\GravityFormsRecaptcha;
+use WordPressTools\SenderRewrite\SenderRewrite;
 use WP_CLI;
 
 // Prevent direct access.
@@ -174,6 +175,7 @@ add_action(
 		NotFoundAdmin::instance();
 		RandomContent::instance();
 		GravityFormsRecaptcha::instance();
+		SenderRewrite::instance();
 	}
 );
 

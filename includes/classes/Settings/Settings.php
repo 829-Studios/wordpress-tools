@@ -12,6 +12,7 @@ use WordPressTools\NoIndex\NoIndex;
 use WordPressTools\RequireLogin\RequireLogin;
 use WordPressTools\MCP\OAuth;
 use WordPressTools\Updates;
+use WordPressTools\SenderRewrite\SenderRewrite;
 use function WordPressTools\Utils\is_local_environment;
 use function WordPressTools\Utils\is_staging_or_dev;
 
@@ -85,6 +86,9 @@ class Settings {
 			'restrict_gf_recaptcha'           => 1,
 			'log_404s'                        => 1,
 			'digest_404_emails'               => [],
+			'rewrite_829_sender'              => 1,
+			'sender_rewrite_address'          => SenderRewrite::DEFAULT_ADDRESS,
+			'sender_rewrite_domains'          => SenderRewrite::DEFAULT_DOMAINS,
 		];
 
 		// Get settings from single option
@@ -291,6 +295,16 @@ class Settings {
 						'label'    => __( '404 Monitoring', 'wordpress-tools' ),
 						'callback' => 'not_found_setting_callback',
 						'keys'     => [ 'log_404s', 'digest_404_emails' ],
+					],
+				],
+			],
+			'email'        => [
+				'title'  => __( 'Email', 'wordpress-tools' ),
+				'fields' => [
+					'sender_rewrite' => [
+						'label'    => __( 'Rewrite 829 Sender Addresses', 'wordpress-tools' ),
+						'callback' => 'sender_rewrite_setting_callback',
+						'keys'     => [ 'rewrite_829_sender', 'sender_rewrite_address', 'sender_rewrite_domains' ],
 					],
 				],
 			],
@@ -503,6 +517,9 @@ class Settings {
 					'restrict_gf_recaptcha'           => 1,
 					'log_404s'                        => 1,
 					'digest_404_emails'               => [],
+					'rewrite_829_sender'              => 1,
+					'sender_rewrite_address'          => SenderRewrite::DEFAULT_ADDRESS,
+					'sender_rewrite_domains'          => SenderRewrite::DEFAULT_DOMAINS,
 				],
 			]
 		);
@@ -980,6 +997,73 @@ class Settings {
 	}
 
 	/**
+	 * Sender rewrite setting callback.
+	 */
+	public function sender_rewrite_setting_callback() {
+		$settings       = self::get_settings();
+		$enabled        = (int) $settings['rewrite_829_sender'];
+		$address        = $settings['sender_rewrite_address'];
+		$domains        = SenderRewrite::normalize_domains( $settings['sender_rewrite_domains'] );
+		$domains_text   = implode( "\n", $domains );
+		$own_domains    = array_diff( $domains, SenderRewrite::without_site_domain( $domains ) );
+		$enabled_locked = defined( 'WPT_REWRITE_829_SENDER' ) || has_filter( 'wpt_rewrite_829_sender' );
+		$address_locked = defined( 'WPT_SENDER_REWRITE_ADDRESS' ) || has_filter( 'wpt_sender_rewrite_address' );
+		?>
+		<fieldset>
+			<input id="wpt-rewrite-829-sender-yes" name="wpt_settings[rewrite_829_sender]" type="radio" value="1"<?php checked( 1, $enabled ); ?><?php disabled( $enabled_locked ); ?> />
+			<label for="wpt-rewrite-829-sender-yes"><?php esc_html_e( 'Yes', 'wordpress-tools' ); ?></label><br>
+
+			<input id="wpt-rewrite-829-sender-no" name="wpt_settings[rewrite_829_sender]" type="radio" value="0"<?php checked( 0, $enabled ); ?><?php disabled( $enabled_locked ); ?> />
+			<label for="wpt-rewrite-829-sender-no"><?php esc_html_e( 'No', 'wordpress-tools' ); ?></label>
+
+			<p class="description"><?php esc_html_e( 'When this site sends an email from an address on one of the domains below, the From address is replaced with the replacement address. The From name and recipients are not changed. A Reply-To on one of these domains is replaced too; any other Reply-To, such as the person who filled out a form, is kept.', 'wordpress-tools' ); ?></p>
+			<?php if ( $enabled_locked ) : ?>
+				<p class="description">
+					<?php
+					echo esc_html(
+						SenderRewrite::is_enabled()
+							? __( 'Turned on in code (WPT_REWRITE_829_SENDER or the wpt_rewrite_829_sender filter).', 'wordpress-tools' )
+							: __( 'Turned off in code (WPT_REWRITE_829_SENDER or the wpt_rewrite_829_sender filter).', 'wordpress-tools' )
+					);
+					?>
+				</p>
+			<?php endif; ?>
+
+			<p class="description" style="margin: 12px 0 4px;"><strong><label for="wpt-sender-rewrite-address"><?php esc_html_e( 'Replacement Address', 'wordpress-tools' ); ?></label></strong></p>
+			<input id="wpt-sender-rewrite-address" name="wpt_settings[sender_rewrite_address]" type="email" class="regular-text" value="<?php echo esc_attr( $address ); ?>"<?php disabled( $address_locked ); ?> />
+			<p class="description">
+				<?php
+				if ( $address_locked ) {
+					/* translators: %s: email address */
+					echo esc_html( sprintf( __( 'Set in code (WPT_SENDER_REWRITE_ADDRESS or the wpt_sender_rewrite_address filter). Address in use: %s', 'wordpress-tools' ), SenderRewrite::get_replacement_address() ) );
+				} else {
+					/* translators: %s: email address */
+					echo esc_html( sprintf( __( 'Cannot be on one of the domains below. Leave empty to use %s.', 'wordpress-tools' ), SenderRewrite::DEFAULT_ADDRESS ) );
+				}
+				?>
+			</p>
+
+			<p class="description" style="margin: 12px 0 4px;"><strong><label for="wpt-sender-rewrite-domains"><?php esc_html_e( 'Domains to Rewrite', 'wordpress-tools' ); ?></label></strong></p>
+			<p class="description" style="margin: 0 0 6px;">
+				<?php
+				/* translators: %s: comma-separated list of domains */
+				echo esc_html( sprintf( __( 'One domain per line. Subdomains are included. %s and the domain this site is on are never rewritten. Leave empty to restore the defaults.', 'wordpress-tools' ), implode( ', ', SenderRewrite::SENDING_DOMAINS ) ) );
+				?>
+			</p>
+			<textarea id="wpt-sender-rewrite-domains" name="wpt_settings[sender_rewrite_domains]" rows="8" class="large-text" style="max-width:400px;"><?php echo esc_textarea( $domains_text ); ?></textarea>
+			<?php if ( $own_domains ) : ?>
+				<p class="description">
+					<?php
+					/* translators: %s: comma-separated list of domains */
+					echo esc_html( sprintf( __( 'Not rewritten here, because this site is on it: %s.', 'wordpress-tools' ), implode( ', ', $own_domains ) ) );
+					?>
+				</p>
+			<?php endif; ?>
+		</fieldset>
+		<?php
+	}
+
+	/**
 	 * Force No-Index on Staging/Dev setting callback.
 	 */
 	public function noindex_status_setting_callback() {
@@ -1448,6 +1532,41 @@ class Settings {
 		$sanitized['noindex_banner_excluded_domains'] = array_values(
 			array_filter( array_map( 'sanitize_text_field', array_map( 'trim', $domains ) ) )
 		);
+
+		// Sanitize the sender rewrite settings. Fields locked by a constant or filter aren't
+		// submitted, so keep the stored value when one is missing.
+		$current_settings = self::get_settings();
+
+		$sanitized['rewrite_829_sender'] = isset( $input['rewrite_829_sender'] )
+			? intval( $input['rewrite_829_sender'] )
+			: intval( $current_settings['rewrite_829_sender'] );
+
+		$domains = isset( $input['sender_rewrite_domains'] ) ? $input['sender_rewrite_domains'] : $current_settings['sender_rewrite_domains'];
+		$domains = is_string( $domains ) ? preg_split( '/[\s,]+/', $domains, -1, PREG_SPLIT_NO_EMPTY ) : $domains;
+
+		$sanitized['sender_rewrite_domains'] = SenderRewrite::normalize_domains( $domains );
+
+		$address = isset( $input['sender_rewrite_address'] ) ? $input['sender_rewrite_address'] : $current_settings['sender_rewrite_address'];
+		$address = is_string( $address ) ? trim( $address ) : '';
+
+		if ( '' === $address ) {
+			$address = SenderRewrite::DEFAULT_ADDRESS;
+		} elseif ( ! SenderRewrite::is_valid_replacement( $address, SenderRewrite::without_site_domain( $sanitized['sender_rewrite_domains'] ) ) ) {
+			add_settings_error(
+				'wpt_settings',
+				'wpt_sender_rewrite_address',
+				sprintf(
+					/* translators: 1: rejected email address, 2: default email address */
+					__( '%1$s is not a valid replacement address, or is on a domain being rewritten. Using %2$s instead.', 'wordpress-tools' ),
+					esc_html( $address ), // settings_errors() prints messages unescaped.
+					SenderRewrite::DEFAULT_ADDRESS
+				)
+			);
+
+			$address = SenderRewrite::DEFAULT_ADDRESS;
+		}
+
+		$sanitized['sender_rewrite_address'] = $address;
 
 		// Each tab's form only submits its own fields, so keep the stored values for every other tab.
 		$tabs = $this->get_tabs();
