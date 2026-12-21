@@ -402,7 +402,7 @@ class Settings {
 			self::PAGE_SLUG,
 			[ $this, 'render_settings_page' ],
 			$this->get_menu_icon(),
-			3 // Between Dashboard (2) and the first separator (4).
+			2.1 // After Dashboard (2) and before anything pushed into 3, such as Propel's Theme Blocks.
 		);
 
 		foreach ( $this->get_tabs() as $tab => $config ) {
