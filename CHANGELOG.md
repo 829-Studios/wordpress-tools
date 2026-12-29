@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The `829-tools` abilities were missing from AI assistants that run inside the dashboard, such as WP Engine's AI Coworker. Those look abilities up over the REST API, where WordPress hides them unless a plugin opts in. They now show there while **Enable MCP** is on. The permission checks for running them are unchanged.
+
 ## [1.20.0] - 2026-12-21
 
 ### Added
