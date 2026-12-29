@@ -44,6 +44,23 @@ class MCP {
 
 		add_action( 'wp_abilities_api_categories_init', [ $this, 'register_category' ] );
 		add_action( 'wp_abilities_api_init', [ $this, 'register_abilities' ] );
+		add_filter( 'wp_register_ability_args', [ $this, 'show_abilities_in_rest' ], 10, 2 );
+	}
+
+	/**
+	 * Expose 829 Tools abilities over REST, where in-dashboard AI clients
+	 * (e.g. WP Engine's AI Coworker) find and run them. Core hides them by default.
+	 *
+	 * @param  array  $args Ability arguments.
+	 * @param  string $name Ability name.
+	 * @return array
+	 */
+	public function show_abilities_in_rest( $args, $name ) {
+		if ( 0 === strpos( $name, '829-tools/' ) && ! isset( $args['meta']['show_in_rest'] ) ) {
+			$args['meta']['show_in_rest'] = true;
+		}
+
+		return $args;
 	}
 
 	/**
