@@ -1204,7 +1204,7 @@ class MCP {
 			array(
 				'category'            => '829-tools',
 				'label'               => 'List Posts',
-				'description'         => 'Returns posts of any post type. Supports filtering by status, search, taxonomy terms, and pagination.',
+				'description'         => 'Returns posts of any public post type, or one with an admin screen. Supports filtering by status, search, taxonomy terms, and pagination.',
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -1274,7 +1274,7 @@ class MCP {
 			array(
 				'category'            => '829-tools',
 				'label'               => 'Get Post',
-				'description'         => 'Returns full detail for a single post of any post type, including all meta fields and taxonomy terms.',
+				'description'         => 'Returns full detail for a single post of any public post type, or one with an admin screen, including all meta fields and taxonomy terms.',
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -1309,7 +1309,7 @@ class MCP {
 			array(
 				'category'            => '829-tools',
 				'label'               => 'Create Post',
-				'description'         => 'Creates a new post of any post type. Supports setting title, content, excerpt, status, slug, date, author, parent, menu_order, meta fields, and taxonomy terms.',
+				'description'         => 'Creates a new post of any public post type, or one with an admin screen. Supports setting title, content, excerpt, status, slug, date, author, parent, menu_order, meta fields, and taxonomy terms. Scripts, iframes, forms, inline SVG and event handlers are refused unless the user may post unfiltered HTML. For a video, use an embed block with its URL.',
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -1388,7 +1388,7 @@ class MCP {
 			array(
 				'category'            => '829-tools',
 				'label'               => 'Update Post',
-				'description'         => 'Updates an existing post. Only provided fields are changed. Supports updating title, content, excerpt, status, slug, date, author, parent, menu_order, meta fields, and taxonomy terms.',
+				'description'         => 'Updates an existing post. Only provided fields are changed. Supports updating title, content, excerpt, status, slug, date, author, parent, menu_order, meta fields, and taxonomy terms. Scripts, iframes, forms, inline SVG and event handlers are refused unless the user may post unfiltered HTML. For a video, use an embed block with its URL.',
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -1951,6 +1951,54 @@ class MCP {
 	}
 
 	/**
+	 * Whether MCP may read and write posts of a type: those with a page or an admin screen, not internal storage.
+	 *
+	 * @param  string $post_type Post type slug.
+	 * @return bool
+	 */
+	private function is_allowed_post_type( $post_type ) {
+		$object  = get_post_type_object( $post_type );
+		$allowed = $object && ( $object->public || $object->show_ui );
+
+		/**
+		 * Filters whether MCP abilities may read and write posts of a type.
+		 *
+		 * @param bool   $allowed   Whether the type is allowed. Default true for types that are public or have an admin screen.
+		 * @param string $post_type Post type slug.
+		 */
+		return (bool) apply_filters( 'wpt_mcp_post_type_allowed', $allowed, $post_type );
+	}
+
+	/**
+	 * Get a post that MCP may use.
+	 *
+	 * @param  int  $id      Post ID.
+	 * @param  bool $is_read Whether it is only read. A revision can be read where its post can.
+	 * @return \WP_Post|WP_Error
+	 */
+	private function get_allowed_post( $id, $is_read = false ) {
+		$post = $id ? get_post( $id ) : null;
+
+		if ( ! $post ) {
+			return new WP_Error( 'not_found', "Post {$id} not found." );
+		}
+
+		$post_type = $is_read && 'revision' === $post->post_type ? (string) get_post_type( $post->post_parent ) : $post->post_type;
+
+		return $this->is_allowed_post_type( $post_type ) ? $post : $this->get_post_type_error( $post_type );
+	}
+
+	/**
+	 * The error for a post type MCP may not use.
+	 *
+	 * @param  string $post_type Post type slug.
+	 * @return WP_Error
+	 */
+	private function get_post_type_error( $post_type ) {
+		return new WP_Error( 'blocked_post_type', "Posts of the type '{$post_type}' cannot be read or changed via MCP." );
+	}
+
+	/**
 	 * Execute callback: get site info.
 	 *
 	 * @return array
@@ -2134,6 +2182,12 @@ class MCP {
 			return new WP_Error( 'missing_name', 'Menu name is required.' );
 		}
 
+		$items = Markup::clean_value( $input['items'] ?? array() );
+
+		if ( is_wp_error( $items ) ) {
+			return $items;
+		}
+
 		$menu_id = wp_create_nav_menu( wp_slash( $name ) );
 
 		if ( is_wp_error( $menu_id ) ) {
@@ -2144,8 +2198,8 @@ class MCP {
 			$this->assign_menu_location( $menu_id, $input['location'] );
 		}
 
-		if ( ! empty( $input['items'] ) && is_array( $input['items'] ) ) {
-			$this->save_menu_items( $menu_id, $input['items'] );
+		if ( ! empty( $items ) && is_array( $items ) ) {
+			$this->save_menu_items( $menu_id, $items );
 		}
 
 		return array( 'menu_id' => $menu_id );
@@ -2165,6 +2219,13 @@ class MCP {
 			return new WP_Error( 'not_found', 'Menu not found.' );
 		}
 
+		// Before the old items are deleted.
+		$items = Markup::clean_value( $input['items'] ?? null, $this->format_menu( $menu )['items'] );
+
+		if ( is_wp_error( $items ) ) {
+			return $items;
+		}
+
 		if ( isset( $input['name'] ) ) {
 			$result = wp_update_nav_menu_object( $id, wp_slash( array( 'menu-name' => $input['name'] ) ) );
 
@@ -2177,7 +2238,7 @@ class MCP {
 			$this->assign_menu_location( $id, $input['location'] );
 		}
 
-		if ( isset( $input['items'] ) && is_array( $input['items'] ) ) {
+		if ( is_array( $items ) ) {
 			// Delete all existing items first, then re-create.
 			$existing = wp_get_nav_menu_items( $id );
 			if ( $existing ) {
@@ -2186,7 +2247,7 @@ class MCP {
 				}
 			}
 
-			$this->save_menu_items( $id, $input['items'] );
+			$this->save_menu_items( $id, $items );
 		}
 
 		return array( 'updated' => true );
@@ -2317,7 +2378,9 @@ class MCP {
 	 * @return string[]
 	 */
 	private function blocked_option_names() {
-		return array(
+		global $wpdb;
+
+		$names = array(
 			// Auth keys and salts — never expose these.
 			'auth_key',
 			'secure_auth_key',
@@ -2340,7 +2403,7 @@ class MCP {
 			'current_theme',
 
 			// User roles and capabilities — security critical.
-			'wp_user_roles',
+			$wpdb->get_blog_prefix() . 'user_roles',
 			'default_role',
 
 			// URL routing — breaks all page URLs if changed.
@@ -2362,6 +2425,27 @@ class MCP {
 			// Multisite critical.
 			'site_admins',
 		);
+
+		/**
+		 * Filters extra option names that MCP abilities can't read, write or delete. The built-in names always stay blocked.
+		 *
+		 * @param string[] $names Option names. For an ACF options page field, "options_{field name}".
+		 */
+		return $this->add_blocked_names( $names, apply_filters( 'wpt_mcp_blocked_options', array() ) );
+	}
+
+	/**
+	 * Add names from a filter to a built-in list.
+	 *
+	 * @param  string[] $names Built-in names.
+	 * @param  mixed    $extra What the filter returned.
+	 * @return string[]
+	 */
+	private function add_blocked_names( $names, $extra ) {
+		// An empty prefix would block every option.
+		$extra = array_filter( array_map( 'trim', array_filter( (array) $extra, 'is_string' ) ), 'strlen' );
+
+		return array_values( array_unique( array_map( 'strtolower', array_merge( $names, $extra ) ) ) );
 	}
 
 	/**
@@ -2370,9 +2454,16 @@ class MCP {
 	 * @return string[]
 	 */
 	private function blocked_option_prefixes() {
-		return array(
+		$prefixes = array(
 			'theme_mods_', // Per-theme customizer settings.
 		);
+
+		/**
+		 * Filters extra option name prefixes that MCP abilities can't read, write or delete.
+		 *
+		 * @param string[] $prefixes Option name prefixes.
+		 */
+		return $this->add_blocked_names( $prefixes, apply_filters( 'wpt_mcp_blocked_option_prefixes', array() ) );
 	}
 
 	/**
@@ -2382,12 +2473,43 @@ class MCP {
 	 * @return bool
 	 */
 	private function is_blocked_option( $name ) {
+		// The database ignores case, accents and invisible characters, so "SiteURL" is siteurl.
+		$name = strtolower( trim( (string) $name ) );
+
+		if ( preg_match( '/[^\x20-\x7e]/', $name ) ) {
+			return true;
+		}
+
 		if ( in_array( $name, $this->blocked_option_names(), true ) ) {
 			return true;
 		}
 
 		foreach ( $this->blocked_option_prefixes() as $prefix ) {
 			if ( strncmp( $name, $prefix, strlen( $prefix ) ) === 0 ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether an ACF options page field is stored under a blocked option name, or holds one that is.
+	 *
+	 * @param  string $key Field name or key.
+	 * @return bool
+	 */
+	private function is_blocked_acf_option( $key ) {
+		$field  = function_exists( 'acf_get_field' ) ? \acf_get_field( $key ) : false;
+		$option = strtolower( 'options_' . ( $field ? $field['name'] : $key ) );
+
+		if ( $this->is_blocked_option( $option ) ) {
+			return true;
+		}
+
+		// A group or repeater writes its sub fields too.
+		foreach ( $this->blocked_option_names() as $name ) {
+			if ( 0 === strpos( $name, $option . '_' ) ) {
 				return true;
 			}
 		}
@@ -2410,6 +2532,11 @@ class MCP {
 
 		$where  = array( 'option_name NOT IN (' . implode( ', ', array_fill( 0, count( $this->blocked_option_names() ), '%s' ) ) . ')' );
 		$params = $this->blocked_option_names();
+
+		foreach ( $this->blocked_option_prefixes() as $prefix ) {
+			$where[]  = 'option_name NOT LIKE %s';
+			$params[] = $wpdb->esc_like( $prefix ) . '%';
+		}
 
 		if ( ! empty( $input['search'] ) ) {
 			$where[]  = 'option_name LIKE %s';
@@ -2531,8 +2658,14 @@ class MCP {
 			return new WP_Error( 'already_exists', "Option '{$name}' already exists. Use update-option to overwrite it." );
 		}
 
+		$value = Markup::clean_value( $input['value'] ?? '' );
+
+		if ( is_wp_error( $value ) ) {
+			return $value;
+		}
+
 		$autoload = isset( $input['autoload'] ) && 'no' === $input['autoload'] ? 'no' : 'yes';
-		$result   = add_option( $name, $input['value'] ?? '', '', $autoload );
+		$result   = add_option( $name, $value, '', $autoload );
 
 		if ( $result ) {
 			wp_cache_delete( 'wpt_mcp_option_autoload_' . $name, 'options' );
@@ -2558,7 +2691,13 @@ class MCP {
 			return new WP_Error( 'blocked', "The option '{$name}' cannot be written via MCP." );
 		}
 
-		$args = array( $name, $input['value'] ?? '' );
+		$value = Markup::clean_value( $input['value'] ?? '', get_option( $name, null ) );
+
+		if ( is_wp_error( $value ) ) {
+			return $value;
+		}
+
+		$args = array( $name, $value );
 
 		if ( isset( $input['autoload'] ) && in_array( $input['autoload'], array( 'yes', 'no' ), true ) ) {
 			$args[] = $input['autoload'];
@@ -2688,14 +2827,26 @@ class MCP {
 		}
 
 		if ( $parent ) {
-			$parent_post = get_post( $parent );
+			$parent_post = $this->get_allowed_post( $parent );
 
-			if ( ! $parent_post ) {
-				return new WP_Error( 'not_found', "Post {$parent} not found." );
+			if ( is_wp_error( $parent_post ) ) {
+				return $parent_post;
 			}
 
 			if ( ! $this->current_user_can_manage_any_post() && get_current_user_id() !== (int) $parent_post->post_author ) {
 				return new WP_Error( 'insufficient_permission', 'You do not have permission to attach media to this post.' );
+			}
+		}
+
+		foreach ( array( 'title', 'caption', 'description' ) as $field ) {
+			if ( ! isset( $input[ $field ] ) ) {
+				continue;
+			}
+
+			$input[ $field ] = Markup::clean_content( $input[ $field ] );
+
+			if ( is_wp_error( $input[ $field ] ) ) {
+				return $input[ $field ];
 			}
 		}
 
@@ -2790,8 +2941,15 @@ class MCP {
 			'tmp_name' => $tmp,
 		);
 
-		$title         = isset( $input['title'] ) ? $input['title'] : null;
+		$title = isset( $input['title'] ) ? $input['title'] : null;
+
+		// Covers a site that restricts unfiltered HTML for every user; WordPress handles the rest.
+		if ( ! Markup::is_unfiltered() ) {
+			add_filter( 'map_meta_cap', [ $this, 'refuse_unfiltered_uploads' ], PHP_INT_MAX, 2 );
+		}
+
 		$attachment_id = media_handle_sideload( $file_array, $parent, wp_slash( $title ), wp_slash( $post_data ) );
+		remove_filter( 'map_meta_cap', [ $this, 'refuse_unfiltered_uploads' ], PHP_INT_MAX );
 
 		if ( is_wp_error( $attachment_id ) ) {
 			wp_delete_file( $tmp );
@@ -2803,6 +2961,17 @@ class MCP {
 		}
 
 		return array( 'media' => $this->format_attachment( get_post( $attachment_id ), true ) );
+	}
+
+	/**
+	 * Limit uploads to the file types an author may add.
+	 *
+	 * @param  string[] $caps Primitive capabilities required.
+	 * @param  string   $cap  Capability being checked.
+	 * @return string[]
+	 */
+	public function refuse_unfiltered_uploads( $caps, $cap ) {
+		return in_array( $cap, array( 'unfiltered_html', 'unfiltered_upload' ), true ) ? array( 'do_not_allow' ) : $caps;
 	}
 
 	/**
@@ -3220,13 +3389,24 @@ class MCP {
 		// Accept "options" string or integer post IDs.
 		if ( 'options' !== $post_id ) {
 			$post_id = intval( $post_id );
+			$post    = $this->get_allowed_post( $post_id, true );
 
-			if ( ! $post_id || ! get_post( $post_id ) ) {
-				return new WP_Error( 'not_found', 'Post not found.' );
+			if ( is_wp_error( $post ) ) {
+				return $post;
 			}
 		}
 
 		$fields = \get_fields( $post_id );
+
+		if ( 'options' === $post_id && $fields ) {
+			$fields = array_filter(
+				$fields,
+				function ( $name ) {
+					return ! $this->is_blocked_acf_option( $name );
+				},
+				ARRAY_FILTER_USE_KEY
+			);
+		}
 
 		return array( 'fields' => $fields ?: array() );
 	}
@@ -3255,9 +3435,24 @@ class MCP {
 
 		if ( 'options' !== $post_id ) {
 			$post_id = intval( $post_id );
+			$post    = $this->get_allowed_post( $post_id );
 
-			if ( ! $post_id || ! get_post( $post_id ) ) {
-				return new WP_Error( 'not_found', 'Post not found.' );
+			if ( is_wp_error( $post ) ) {
+				return $post;
+			}
+		}
+
+		// Check every field before saving any.
+		foreach ( $fields as $key => $value ) {
+			if ( 'options' === $post_id && $this->is_blocked_acf_option( $key ) ) {
+				return new WP_Error( 'blocked', "The option '{$key}' cannot be written via MCP." );
+			}
+
+			// An agent sends back either form: get-acf-fields gives it formatted values.
+			$fields[ $key ] = Markup::clean_value( $value, array( \get_field( $key, $post_id, false ), \get_field( $key, $post_id ) ) );
+
+			if ( is_wp_error( $fields[ $key ] ) ) {
+				return $fields[ $key ];
 			}
 		}
 
@@ -3804,7 +3999,7 @@ class MCP {
 	 * Execute callback: list posts.
 	 *
 	 * @param  array $input Ability input.
-	 * @return array
+	 * @return array|WP_Error
 	 */
 	public function list_posts( $input = array() ) {
 		$post_type = ! empty( $input['post_type'] ) ? sanitize_key( $input['post_type'] ) : 'post';
@@ -3821,6 +4016,12 @@ class MCP {
 
 		if ( ! in_array( $order, array( 'ASC', 'DESC' ), true ) ) {
 			$order = 'DESC';
+		}
+
+		if ( 'any' === $post_type ) {
+			$post_type = array_values( array_filter( get_post_types( array( 'exclude_from_search' => false ) ), [ $this, 'is_allowed_post_type' ] ) );
+		} elseif ( ! $this->is_allowed_post_type( $post_type ) ) {
+			return $this->get_post_type_error( $post_type );
 		}
 
 		$args = array(
@@ -3889,10 +4090,10 @@ class MCP {
 	 */
 	public function get_post_item( $input = array() ) {
 		$id   = intval( $input['id'] ?? 0 );
-		$post = get_post( $id );
+		$post = $this->get_allowed_post( $id, true );
 
-		if ( ! $post ) {
-			return new WP_Error( 'not_found', "Post {$id} not found." );
+		if ( is_wp_error( $post ) ) {
+			return $post;
 		}
 
 		if ( ! $this->current_user_can_manage_any_post() && get_current_user_id() !== (int) $post->post_author ) {
@@ -3915,8 +4116,20 @@ class MCP {
 			return new WP_Error( 'insufficient_permission', 'You do not have permission to publish posts.' );
 		}
 
+		$post_type = ! empty( $input['post_type'] ) ? sanitize_key( $input['post_type'] ) : 'post';
+
+		if ( ! $this->is_allowed_post_type( $post_type ) ) {
+			return $this->get_post_type_error( $post_type );
+		}
+
+		$input = $this->clean_post_input( $input );
+
+		if ( is_wp_error( $input ) ) {
+			return $input;
+		}
+
 		$postarr = array(
-			'post_type'   => ! empty( $input['post_type'] ) ? sanitize_key( $input['post_type'] ) : 'post',
+			'post_type'   => $post_type,
 			'post_status' => $status,
 		);
 
@@ -3980,14 +4193,20 @@ class MCP {
 	 */
 	public function update_post_item( $input = array() ) {
 		$id   = intval( $input['id'] ?? 0 );
-		$post = get_post( $id );
+		$post = $this->get_allowed_post( $id );
 
-		if ( ! $post ) {
-			return new WP_Error( 'not_found', "Post {$id} not found." );
+		if ( is_wp_error( $post ) ) {
+			return $post;
 		}
 
 		if ( ! $this->current_user_can_manage_any_post() && get_current_user_id() !== (int) $post->post_author ) {
 			return new WP_Error( 'insufficient_permission', 'You do not have permission to edit this post.' );
+		}
+
+		$input = $this->clean_post_input( $input, $post );
+
+		if ( is_wp_error( $input ) ) {
+			return $input;
 		}
 
 		$postarr = array( 'ID' => $id );
@@ -4058,6 +4277,46 @@ class MCP {
 	}
 
 	/**
+	 * Check the text and meta sent for a post, before any of it is saved.
+	 *
+	 * @param  array         $input Ability input.
+	 * @param  \WP_Post|null $post  Post being changed, if there is one.
+	 * @return array|WP_Error
+	 */
+	private function clean_post_input( $input, $post = null ) {
+		$fields = array(
+			'title'   => 'post_title',
+			'content' => 'post_content',
+			'excerpt' => 'post_excerpt',
+		);
+
+		foreach ( $fields as $name => $column ) {
+			if ( ! isset( $input[ $name ] ) ) {
+				continue;
+			}
+
+			$input[ $name ] = Markup::clean_content( $input[ $name ], $post ? $post->$column : '' );
+
+			if ( is_wp_error( $input[ $name ] ) ) {
+				return $input[ $name ];
+			}
+		}
+
+		if ( ! empty( $input['meta'] ) && is_array( $input['meta'] ) ) {
+			foreach ( $input['meta'] as $key => $value ) {
+				$existing              = $post ? get_post_meta( $post->ID, sanitize_key( $key ), false ) : null;
+				$input['meta'][ $key ] = Markup::clean_value( $value, $existing );
+
+				if ( is_wp_error( $input['meta'][ $key ] ) ) {
+					return $input['meta'][ $key ];
+				}
+			}
+		}
+
+		return $input;
+	}
+
+	/**
 	 * Execute callback: insert block markup into a post at a top-level position.
 	 *
 	 * @param  array $input Ability input.
@@ -4065,11 +4324,11 @@ class MCP {
 	 */
 	public function insert_block( $input = array() ) {
 		$id     = intval( $input['post_id'] ?? 0 );
-		$post   = get_post( $id );
+		$post   = $this->get_allowed_post( $id );
 		$markup = trim( (string) ( $input['block_markup'] ?? '' ) );
 
-		if ( ! $post ) {
-			return new WP_Error( 'not_found', "Post {$id} not found." );
+		if ( is_wp_error( $post ) ) {
+			return $post;
 		}
 
 		if ( ! $this->current_user_can_manage_any_post() && get_current_user_id() !== (int) $post->post_author ) {
@@ -4082,8 +4341,15 @@ class MCP {
 			return $valid;
 		}
 
+		$sent   = parse_blocks( $markup );
+		$markup = Markup::clean_content( $markup );
+
+		if ( is_wp_error( $markup ) ) {
+			return $markup;
+		}
+
 		$content = $post->post_content;
-		$ranges  = $this->get_top_level_block_ranges( $content );
+		$ranges  = Markup::get_block_ranges( $content );
 
 		if ( '' !== trim( $content ) && empty( $ranges ) ) {
 			return new WP_Error( 'unreadable_content', 'The post has no blocks, or its block comments are not balanced, so a position can\'t be found. Use 829-tools/update-post instead.' );
@@ -4121,7 +4387,7 @@ class MCP {
 			'inserted_at'      => $position,
 			'top_level_blocks' => array_values( array_filter( array_column( $saved, 'blockName' ) ) ),
 			// Compare parsed blocks, not bytes: kses or ACF can re-encode markup on save without changing it.
-			'matches_sent'     => parse_blocks( $content ) === $saved,
+			'matches_sent'     => parse_blocks( $markup ) === $sent && parse_blocks( $content ) === $saved,
 		);
 	}
 
@@ -4157,64 +4423,11 @@ class MCP {
 			}
 		}
 
-		if ( empty( $this->get_top_level_block_ranges( $markup ) ) ) {
+		if ( empty( Markup::get_block_ranges( $markup ) ) ) {
 			return new WP_Error( 'invalid_markup', 'The block comments are not balanced.' );
 		}
 
 		return true;
-	}
-
-	/**
-	 * Finds each top-level block's byte range, so content can be spliced without re-serializing it.
-	 *
-	 * @param  string $content Serialized block markup.
-	 * @return array[] Start and end offsets per top-level block; empty when the delimiters don't balance.
-	 */
-	private function get_top_level_block_ranges( $content ) {
-		// Core's block delimiter pattern, from WP_Block_Parser::next_token().
-		$pattern = '/<!--\s+(?P<closer>\/)?wp:(?P<namespace>[a-z][a-z0-9_-]*\/)?(?P<name>[a-z][a-z0-9_-]*)\s+(?P<attrs>{(?:(?:[^}]+|}+(?=})|(?!}\s+\/?-->).)*+)?}\s+)?(?P<void>\/)?-->/s';
-		$ranges  = array();
-		$depth   = 0;
-		$start   = 0;
-
-		if ( ! preg_match_all( $pattern, $content, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) ) {
-			return array();
-		}
-
-		foreach ( $matches as $match ) {
-			$offset    = $match[0][1];
-			$end       = $offset + strlen( $match[0][0] );
-			$is_closer = isset( $match['closer'] ) && '/' === $match['closer'][0];
-			$is_void   = isset( $match['void'] ) && '/' === $match['void'][0];
-
-			if ( $is_closer ) {
-				--$depth;
-
-				if ( $depth < 0 ) {
-					return array();
-				}
-
-				if ( 0 === $depth ) {
-					$ranges[] = array( $start, $end );
-				}
-
-				continue;
-			}
-
-			if ( 0 === $depth ) {
-				$start = $offset;
-
-				if ( $is_void ) {
-					$ranges[] = array( $start, $end );
-				}
-			}
-
-			if ( ! $is_void ) {
-				++$depth;
-			}
-		}
-
-		return 0 === $depth ? $ranges : array();
 	}
 
 	/**
@@ -4226,10 +4439,10 @@ class MCP {
 	public function delete_post_item( $input = array() ) {
 		$id    = intval( $input['id'] ?? 0 );
 		$force = ! empty( $input['force'] );
-		$post  = get_post( $id );
+		$post  = $this->get_allowed_post( $id );
 
-		if ( ! $post ) {
-			return new WP_Error( 'not_found', "Post {$id} not found." );
+		if ( is_wp_error( $post ) ) {
+			return $post;
 		}
 
 		$result = wp_delete_post( $id, $force );
@@ -4376,10 +4589,10 @@ class MCP {
 	 */
 	public function assign_terms( $input = array() ) {
 		$post_id = intval( $input['post_id'] ?? 0 );
-		$post    = get_post( $post_id );
+		$post    = $this->get_allowed_post( $post_id );
 
-		if ( ! $post ) {
-			return new WP_Error( 'not_found', "Post {$post_id} not found." );
+		if ( is_wp_error( $post ) ) {
+			return $post;
 		}
 
 		if ( ! $this->current_user_can_manage_any_post() && get_current_user_id() !== (int) $post->post_author ) {

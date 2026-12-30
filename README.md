@@ -68,6 +68,27 @@ This plugin provides multiple layers of security protection:
   - Allow REST login endpoints (e.g. JWT) with the `wpt_rest_api_allowlist` filter
   - `WPT_REQUIRE_LOGIN` overrides the setting, including in production
 - **MCP OAuth Sign-In**: On whenever Enable MCP is on. Claude and ChatGPT can connect by signing in to WordPress and approving access, instead of with an application password. Only administrators and users with an MCP role can approve a connection, and only Claude and ChatGPT are accepted as clients (Cursor and Gemini don't yet support client ID metadata documents, which the library requires). Works with Require Login. Turn it off with the `wpt_mcp_oauth_enabled` filter. Uses [wp-media/mcp-oauth](https://github.com/wp-media/mcp-oauth).
+- **MCP Safeguards**: Limits on what an AI agent can do through the `829-tools` abilities.
+  - Unfiltered HTML follows WordPress's own rule. Users with the `unfiltered_html` capability can save scripts and iframes, as in the editor. From anyone else, including every MCP role, scripts, iframes, forms, inline SVG, event handlers and `javascript:` links are refused in post content, meta, ACF fields, options, menus and media captions. Embed blocks work for everyone. The allowed HTML is WordPress's list for posts, so `wp_kses_allowed_html` extends it.
+  - For a site where an administrator's agent reads untrusted content, the `wpt_mcp_restrict_html` filter refuses unfiltered HTML from every user. There is no setting, because an agent could change one.
+  - Give agents an MCP role for everyday content work. An administrator's application password can also use WordPress's own REST API, which these limits don't cover.
+  - Only post types that are public or have an admin screen can be read or changed. Change that per type with `wpt_mcp_post_type_allowed`.
+  - Site URLs, roles, keys and other critical options can't be read or changed. A plugin can protect its own:
+
+    ```php
+    add_filter( 'wpt_mcp_blocked_options', function ( $names ) {
+    	$names[] = 'my_plugin_settings';
+    	$names[] = 'options_my_field'; // An ACF options page field.
+
+    	return $names;
+    } );
+
+    add_filter( 'wpt_mcp_blocked_option_prefixes', function ( $prefixes ) {
+    	$prefixes[] = 'my_plugin_';
+
+    	return $prefixes;
+    } );
+    ```
 - **Random Post Redirect Disabled**: Turns off the `/random/` URLs added in WordPress 7.2, which redirect to a random post. Each visit runs an uncacheable `ORDER BY RAND()` query that bots can hammer, and it can surface posts meant to stay out of search.
 - **Gravity Forms reCAPTCHA Project Privacy**: When the Gravity Forms reCAPTCHA add-on uses v3 Enterprise, non-829 users only see the project and site key already saved on the site in the Project ID and Enterprise Site Key dropdowns, so other clients' projects and keys on the connected Google account stay hidden. Site-key lookups for any other project are blocked for them as well, and they can't change the saved project or site key, so v3 Enterprise must be set up by an 829 user. In v3 Classic and v2 modes, a saved secret key is shown to them as a masked, disabled field and can't be changed; the real key is never sent to their browser. A site with no saved secret can still have one entered. Once reCAPTCHA is set up, they can't disconnect it, change the connection type or connect another Google account. Controlled by **Restrict Gravity Forms reCAPTCHA Settings** (on by default); turn it off for clients who manage their own reCAPTCHA keys.
 

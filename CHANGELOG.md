@@ -6,6 +6,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Filters for other plugins to protect their own data from the `829-tools` MCP abilities: `wpt_mcp_blocked_options` and `wpt_mcp_blocked_option_prefixes` add option names that can't be read, written or deleted, and `wpt_mcp_post_type_allowed` opens or closes a post type. The built-in option names can't be taken off the list.
+
+### Changed
+
+- The post and ACF field abilities now work only with post types that are public or have an admin screen. Internal ones, such as `customize_changeset`, `user_request` or another plugin's private storage, are refused. `get-post` still reads a revision of a post it can read.
+
+### Security
+
+- The `829-tools` abilities now follow WordPress's `unfiltered_html` rule in everything they save. Users without that capability, which includes every MCP role, could save scripts in post meta, ACF fields, options, menus and media captions, where WordPress doesn't filter them. Scripts, iframes, forms, inline SVG, event handlers and `javascript:` links are now refused there, and in post content they are refused with an error instead of being stripped without notice. Users who have the capability, such as administrators, can still save them, as in the editor. To refuse them from everyone, along with HTML file uploads, add `add_filter( 'wpt_mcp_restrict_html', '__return_true' );`.
+- The protected option names could be reached by writing them differently, such as `SiteURL` for `siteurl`, because the database ignores case and accents. `search-options` also listed `theme_mods_*`, and the user roles option wasn't protected on sites with a custom table prefix.
+
 ## [1.20.0] - 2026-12-21
 
 ### Added
