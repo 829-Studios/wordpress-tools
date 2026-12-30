@@ -8,17 +8,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Filters for other plugins to protect their own data from the `829-tools` MCP abilities: `wpt_mcp_blocked_options` and `wpt_mcp_blocked_option_prefixes` add option names that can't be read, written or deleted, and `wpt_mcp_post_type_allowed` opens or closes a post type. The built-in option names can't be taken off the list.
+- Filters to protect a plugin's data from the MCP abilities: `wpt_mcp_blocked_options`, `wpt_mcp_blocked_option_prefixes` and `wpt_mcp_post_type_allowed`.
+- `wpt_mcp_restrict_html` filter, which stops every MCP user, administrators included, from saving scripts and iframes.
 
 ### Changed
 
-- The post and ACF field abilities now work only with post types that are public or have an admin screen. Internal ones, such as `customize_changeset`, `user_request` or another plugin's private storage, are refused. `get-post` still reads a revision of a post it can read.
+- MCP post and ACF abilities only work with post types that are public or have an admin screen.
 
 ### Security
 
-- The `829-tools` abilities now follow WordPress's `unfiltered_html` rule in everything they save. Users without that capability, which includes every MCP role, could save scripts in post meta, ACF fields, options, menus and media captions, where WordPress doesn't filter them. Scripts, iframes, forms, inline SVG, event handlers and `javascript:` links are now refused there, and in post content they are refused with an error instead of being stripped without notice. Users who have the capability, such as administrators, can still save them, as in the editor. To refuse them from everyone, along with HTML file uploads, add `add_filter( 'wpt_mcp_restrict_html', '__return_true' );`.
-- An MCP role that edited a post holding a script or iframe, such as a form embed a person added, removed it without notice, because WordPress strips it when such a user saves. `update-post` and `insert-block` now refuse to save those posts for users without `unfiltered_html`. Changing only meta or terms still works.
-- The protected option names could be reached by writing them differently, such as `SiteURL` for `siteurl`, because the database ignores case and accents. `search-options` also listed `theme_mods_*`, and the user roles option wasn't protected on sites with a custom table prefix.
+- MCP users without `unfiltered_html`, including every MCP role, can no longer save scripts or iframes in meta, ACF fields, options, menus or media captions.
+- `update-post` and `insert-block` return an error instead of silently stripping scripts and iframes, including ones already in the post.
+- Protected options can no longer be reached by changing the case or accents of their name, such as `SiteURL`.
+- `search-options` no longer lists `theme_mods_*`, and the user roles option is protected on sites with a custom table prefix.
 
 ## [1.20.0] - 2026-12-21
 
