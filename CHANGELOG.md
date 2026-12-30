@@ -15,11 +15,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - MCP post and ACF abilities only work with post types that are public or have an admin screen.
 
+### Fixed
+
+- `update-menu` no longer empties a menu when it is sent the items `get-menu` returned. Items sent with their `id` are updated in place and keep their custom fields.
+
 ### Security
 
 - MCP users without `unfiltered_html`, including every MCP role, can no longer save scripts or iframes in meta, ACF fields, options, menus or media captions.
-- `update-post` and `insert-block` return an error instead of silently stripping scripts and iframes, including ones already in the post.
-- Protected options can no longer be reached by changing the case or accents of their name, such as `SiteURL`.
+- `update-post` and `insert-block` return an error instead of silently stripping markup the user can't save, including markup already in the post.
+- Protected options can no longer be reached by changing the case or accents of their name, such as `SiteURL`, or by reading `alloptions`.
+- The dashboard API key can't be read or changed through MCP, and the plugin's own settings only by users who can open **829 Settings**.
 - `search-options` no longer lists `theme_mods_*`, and the user roles option is protected on sites with a custom table prefix.
 
 ## [1.20.0] - 2026-12-21

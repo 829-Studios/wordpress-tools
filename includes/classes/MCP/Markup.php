@@ -21,6 +21,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Markup {
 
 	/**
+	 * Rules for content, excerpts and descriptions.
+	 */
+	const POST = 'post';
+
+	/**
+	 * Rules for titles, which WordPress filters more strictly. Core's own filter name, so extra allowed tags apply.
+	 */
+	const TITLE = 'title_save_pre';
+
+	/**
 	 * Whether agents may save unfiltered HTML for this user, as the user may in the editor.
 	 *
 	 * @return bool
@@ -37,13 +47,14 @@ class Markup {
 	}
 
 	/**
-	 * Check post content. Blocks the post already has, written the same, are kept where WordPress would keep them.
+	 * Check text for a post column. Blocks the post already has, written the same, are kept where WordPress would keep them.
 	 *
-	 * @param  string $content  New content.
-	 * @param  string $existing The post's current content.
-	 * @return string|WP_Error Content that is safe to save.
+	 * @param  string $content  New text.
+	 * @param  string $existing The post's current text.
+	 * @param  string $context  Rules to filter by: self::POST or self::TITLE.
+	 * @return string|WP_Error Text that is safe to save.
 	 */
-	public static function clean_content( $content, $existing = '' ) {
+	public static function clean_content( $content, $existing = '', $context = self::POST ) {
 		$content = (string) $content;
 
 		if ( self::is_unfiltered() ) {
@@ -64,21 +75,21 @@ class Markup {
 			$known[ substr( $existing, $range[0], $range[1] - $range[0] ) ] = true;
 		}
 
-		$removed = array();
-		$clean   = '';
-		$offset  = 0;
+		$lost   = array();
+		$clean  = '';
+		$offset = 0;
 
 		// Each piece is filtered alone, so markup left open in one can't change what the next one means.
 		foreach ( self::get_block_ranges( $content ) as $range ) {
 			$block  = substr( $content, $range[0], $range[1] - $range[0] );
-			$clean .= self::filter( substr( $content, $offset, $range[0] - $offset ), $removed );
-			$clean .= isset( $known[ $block ] ) ? $block : self::filter( $block, $removed );
+			$clean .= self::filter( substr( $content, $offset, $range[0] - $offset ), $lost, $context );
+			$clean .= isset( $known[ $block ] ) ? $block : self::filter( $block, $lost, $context );
 			$offset = $range[1];
 		}
 
-		$clean .= self::filter( substr( $content, $offset ), $removed );
+		$clean .= self::filter( substr( $content, $offset ), $lost, $context );
 
-		return $removed ? self::get_error( $removed, $can_keep ) : $clean;
+		return $lost ? self::get_error( $lost, $can_keep ) : $clean;
 	}
 
 	/**
@@ -92,16 +103,17 @@ class Markup {
 			return true;
 		}
 
-		$removed = array();
+		$lost = array();
 
-		self::filter( $post->post_content, $removed );
-		self::filter( $post->post_excerpt, $removed );
+		self::filter( $post->post_title, $lost, self::TITLE );
+		self::filter( $post->post_content, $lost );
+		self::filter( $post->post_excerpt, $lost );
 
-		if ( ! $removed ) {
+		if ( ! $lost ) {
 			return true;
 		}
 
-		return new WP_Error( 'would_lose_markup', "Nothing was saved. Post {$post->ID} has markup that this user can't save, so WordPress would remove it: " . implode( ', ', array_keys( $removed ) ) . '. Ask a person to make this edit in WordPress.' );
+		return new WP_Error( 'would_lose_markup', "Nothing was saved. Post {$post->ID} has markup that this user can't save, so WordPress would remove it: " . implode( ', ', array_keys( $lost ) ) . '. Ask a person to make this edit in WordPress.' );
 	}
 
 	/**
@@ -116,97 +128,151 @@ class Markup {
 			return $value;
 		}
 
-		$known   = array();
-		$removed = array();
+		$lost  = array();
+		$clean = self::walk( $value, self::get_strings( $existing ), $lost );
 
-		// As plain data: a stored object may be of a class that is not loaded, which can't be walked.
-		self::walk(
-			json_decode( (string) wp_json_encode( $existing ) ),
-			function ( $text ) use ( &$known ) {
-				$known[ $text ] = true;
-
-				return $text;
-			}
-		);
-
-		$clean = self::walk(
-			$value,
-			function ( $text ) use ( $known, &$removed ) {
-				if ( isset( $known[ $text ] ) ) {
-					return $text;
-				}
-
-				// A script address needs no tag around it. The end of the pattern spares a title like "JavaScript: The Basics".
-				if ( preg_match( '/^(?:javascript|vbscript):.*[(=`%]/is', preg_replace( '/[\x00-\x20]+/', '', $text ) ) ) {
-					$removed['javascript: link'] = true;
-				}
-
-				return self::filter( $text, $removed );
-			}
-		);
-
-		return $removed ? self::get_error( $removed, true ) : $clean;
+		return $lost ? self::get_error( $lost, true ) : $clean;
 	}
 
 	/**
-	 * Run a callback on every string in a value, keys included, and on those inside a JSON string.
+	 * Every string in a value, and in the JSON it holds, as keys.
 	 *
-	 * @param  mixed    $value    Value.
-	 * @param  callable $callback Takes a string and returns one.
+	 * @param  mixed $value Value.
+	 * @return array
+	 */
+	private static function get_strings( $value ) {
+		$strings = array();
+
+		if ( is_string( $value ) ) {
+			$strings[ $value ] = true;
+			$value             = self::is_json( $value ) ? json_decode( $value, true ) : null;
+		}
+
+		if ( is_array( $value ) || is_object( $value ) ) {
+			foreach ( (array) $value as $key => $item ) {
+				$strings += array( $key => true ) + self::get_strings( $item );
+			}
+		}
+
+		return $strings;
+	}
+
+	/**
+	 * Filter every string in a value, keys included, and those inside a JSON string.
+	 *
+	 * @param  mixed $value Value.
+	 * @param  array $known Strings to keep, as keys.
+	 * @param  array $lost  Collects the names of what was taken out.
 	 * @return mixed
 	 */
-	private static function walk( $value, $callback ) {
+	private static function walk( $value, $known, &$lost ) {
 		if ( is_array( $value ) || $value instanceof \stdClass ) {
 			$result = array();
 
 			foreach ( (array) $value as $key => $item ) {
-				$result[ is_string( $key ) ? $callback( $key ) : $key ] = self::walk( $item, $callback );
+				$result[ self::walk( $key, $known, $lost ) ] = self::walk( $item, $known, $lost );
 			}
 
 			return is_array( $value ) ? $result : (object) $result;
 		}
 
-		if ( ! is_string( $value ) ) {
+		if ( ! is_string( $value ) || isset( $known[ $value ] ) ) {
 			return $value;
 		}
 
-		$json = preg_match( '/^\s*[\[{]/', $value ) ? json_decode( $value ) : null;
-
-		if ( ! is_array( $json ) && ! is_object( $json ) ) {
-			return $callback( $value );
+		if ( ! self::is_json( $value ) ) {
+			return self::filter_value( $value, $lost );
 		}
 
-		$clean = wp_json_encode( self::walk( $json, $callback ) );
+		$json = json_decode( $value );
 
-		return wp_json_encode( $json ) === $clean ? $value : $clean;
+		// Readable as an array but not as an object, so its strings can't be checked and written back.
+		if ( null === $json ) {
+			$lost['JSON with an invalid key'] = true;
+
+			return '';
+		}
+
+		$clean = wp_json_encode( self::walk( $json, $known, $lost ) );
+
+		// Plain text in quotes is JSON too. Its content has been checked, so leave its form alone.
+		if ( is_string( $json ) ) {
+			return self::filter_value( $value, $lost );
+		}
+
+		// Decoding drops the first of a repeated key, so markup in the original may not have been checked.
+		return self::has_tag( $value ) || wp_json_encode( $json ) !== $clean ? $clean : $value;
+	}
+
+	/**
+	 * Whether a string is JSON that holds other strings.
+	 *
+	 * @param  string $text Text.
+	 * @return bool
+	 */
+	private static function is_json( $text ) {
+		return preg_match( '/^\s*[\[{"]/', $text ) && null !== json_decode( $text, true );
+	}
+
+	/**
+	 * Whether a browser would see a tag, comment or declaration in some text.
+	 *
+	 * @param  string $text Text.
+	 * @return bool
+	 */
+	private static function has_tag( $text ) {
+		return 1 === preg_match( '#<[a-z/!?]#i', $text );
+	}
+
+	/**
+	 * Filter a string that is not post content, which a theme may print anywhere.
+	 *
+	 * @param  string $text Text.
+	 * @param  array  $lost Collects the names of what was taken out.
+	 * @return string
+	 */
+	private static function filter_value( $text, &$lost ) {
+		// As a browser reads an address: entities decoded, spaces and line breaks ignored.
+		$url = preg_replace( '/[\x00-\x20]+/', '', \WP_HTML_Decoder::decode_attribute( $text ) );
+
+		// The end of the first pattern spares a title like "JavaScript: The Basics".
+		if ( preg_match( '#^(?:javascript|vbscript):.*[(=`%]|^data:text/html#is', $url ) ) {
+			$lost['script link'] = true;
+		}
+
+		// JSON nested too deep to decode here can still be read by a script.
+		if ( false !== stripos( $text, '\u003c' ) && ! self::is_json( $text ) && ! has_blocks( $text ) ) {
+			self::filter( str_ireplace( array( '\u003c', '\u003e', '\u0022' ), array( '<', '>', '"' ), $text ), $lost );
+		}
+
+		// A sender like "Name <me@example.com>" is not markup.
+		if ( ! self::has_tag( preg_replace( '/<[\w.+-]+@[\w-]+(?:\.[\w-]+)+>/', ' ', $text ) ) ) {
+			return $text;
+		}
+
+		return self::filter( $text, $lost );
 	}
 
 	/**
 	 * Filter a string as WordPress does for an author.
 	 *
 	 * @param  string $text    Text.
-	 * @param  array  $removed Collects the names of unsafe things taken out.
+	 * @param  array  $lost    Collects the names of what was taken out.
+	 * @param  string $context Rules to filter by: self::POST or self::TITLE.
 	 * @return string
 	 */
-	private static function filter( $text, &$removed ) {
-		// Only these start a tag in a browser, so anything else is stored as sent.
-		if ( ! preg_match( '#<[a-z/!?]#i', $text ) ) {
+	private static function filter( $text, &$lost, $context = self::POST ) {
+		if ( ! self::has_tag( $text ) ) {
 			return $text;
 		}
 
-		$clean = wp_kses_post( $text );
+		$clean = wp_kses( $text, $context );
+		$after = array_count_values( self::list_markup( $clean ) );
 
-		// Encoding every & is harmless but would change titles and links in block attributes.
-		if ( self::decode_ampersands( $clean ) === self::decode_ampersands( has_blocks( $text ) ? serialize_blocks( parse_blocks( $text ) ) : $text ) ) {
-			return $text;
-		}
-
-		$before = self::count_unsafe( $text );
-		$after  = self::count_unsafe( $clean );
-
-		foreach ( $before as $name => $count ) {
-			if ( $count > ( $after[ $name ] ?? 0 ) ) {
-				$removed[ $name ] = true;
+		foreach ( array_count_values( self::list_markup( $text ) ) as $name => $count ) {
+			// An element is listed before its attributes, and its name says enough.
+			if ( $count > ( $after[ $name ] ?? 0 ) && ! isset( $lost[ strtok( $name, ' ' ) . '>' ] ) ) {
+				$lost[ $name ] = true;
 			}
 		}
 
@@ -214,56 +280,96 @@ class Markup {
 	}
 
 	/**
-	 * Undo the encoding of ampersands, in markup and in block attributes.
+	 * List the elements, attributes and styles in some markup, to tell what filtering took out.
 	 *
-	 * @param  string $text Text.
-	 * @return string
+	 * Only names what was lost: the filtered text is what gets saved.
+	 *
+	 * @param  string $text Markup.
+	 * @return string[]
 	 */
-	private static function decode_ampersands( $text ) {
-		return str_replace( array( '&amp;', '\u0026amp;' ), array( '&', '\u0026' ), $text );
+	private static function list_markup( $text ) {
+		$names = array();
+		$tags  = new \WP_HTML_Tag_Processor( $text );
+
+		while ( $tags->next_tag() ) {
+			$tag     = '<' . strtolower( $tags->get_tag() );
+			$names[] = $tag . '>';
+
+			foreach ( (array) $tags->get_attribute_names_with_prefix( '' ) as $attribute ) {
+				$value   = $tags->get_attribute( $attribute );
+				$names[] = "{$tag} {$attribute}>";
+
+				if ( ! is_string( $value ) ) {
+					continue;
+				}
+
+				if ( 'style' === $attribute ) {
+					foreach ( array_filter( array_map( 'trim', explode( ';', $value ) ) ) as $style ) {
+						$names[] = "{$tag} style=\"" . strtolower( trim( strtok( $style, ':' ) ) ) . '">';
+					}
+				} elseif ( in_array( $attribute, wp_kses_uri_attributes(), true ) && self::has_blocked_protocol( $value ) ) {
+					$names[] = "{$tag} {$attribute}=\"" . strtok( trim( $value ), ':' ) . ':">';
+				}
+			}
+		}
+
+		if ( $tags->paused_at_incomplete_token() ) {
+			$names[] = 'an unfinished tag';
+		}
+
+		return has_blocks( $text ) ? array_merge( $names, self::list_block_markup( parse_blocks( $text ) ) ) : $names;
 	}
 
 	/**
-	 * Count elements, event handlers and script links. Only names what was removed: wp_kses_post() does the removing.
+	 * List the markup held in block attributes.
 	 *
-	 * @param  string $text Markup.
-	 * @return int[] Keyed by name.
+	 * @param  array[] $blocks Parsed blocks.
+	 * @return string[]
 	 */
-	private static function count_unsafe( $text ) {
-		// Block attributes hold markup with these characters escaped.
-		$text  = str_ireplace( array( '\u003c', '\u003e', '\u0022' ), array( '<', '>', '"' ), $text );
+	private static function list_block_markup( $blocks ) {
 		$names = array();
 
-		preg_match_all( '#<([a-z][a-z0-9:-]*)#i', $text, $elements );
-		preg_match_all( '#<[a-z][^>]*?[\s/"\'](on[a-z]+)\s*=#i', $text, $handlers );
-		preg_match_all( '#(?:javascript|vbscript)\s*:#i', $text, $links );
+		foreach ( $blocks as $block ) {
+			$attributes = (array) $block['attrs'];
 
-		foreach ( $elements[1] as $element ) {
-			$names[] = '<' . strtolower( $element ) . '>';
+			array_walk_recursive(
+				$attributes,
+				function ( $value ) use ( &$names ) {
+					if ( is_string( $value ) && self::has_tag( $value ) ) {
+						$names = array_merge( $names, self::list_markup( $value ) );
+					}
+				}
+			);
+
+			$names = array_merge( $names, self::list_block_markup( $block['innerBlocks'] ) );
 		}
 
-		foreach ( $handlers[1] as $handler ) {
-			$names[] = strtolower( $handler ) . ' attribute';
-		}
+		return $names;
+	}
 
-		return array_count_values( array_merge( $names, array_fill( 0, count( $links[0] ), 'javascript: link' ) ) );
+	/**
+	 * Whether WordPress would take the protocol off an address.
+	 *
+	 * @param  string $url Address.
+	 * @return bool
+	 */
+	private static function has_blocked_protocol( $url ) {
+		$allowed = wp_kses_bad_protocol( $url, wp_allowed_protocols() );
+
+		// Tidying up the case or spaces is no loss.
+		return 0 !== strcasecmp( preg_replace( '/\s+/', '', $allowed ), preg_replace( '/\s+/', '', $url ) );
 	}
 
 	/**
 	 * Refuse the save rather than drop markup without anyone noticing.
 	 *
-	 * @param  array $removed  What would be removed, as keys.
+	 * @param  array $lost     What would be removed, as keys.
 	 * @param  bool  $can_keep Whether existing markup is kept when it is sent back unchanged.
 	 * @return WP_Error
 	 */
-	private static function get_error( $removed, $can_keep ) {
-		$message = 'Nothing was saved. This user can\'t save unfiltered HTML via MCP: ' . implode( ', ', array_keys( $removed ) ) . '. Leave it out, or ask a person to add it in WordPress.';
-
-		if ( $can_keep ) {
-			$message .= ' A block or value that already has it is kept if it is sent back unchanged.';
-		} else {
-			$message .= ' If the post already has it, a person who may save it has to make this edit.';
-		}
+	private static function get_error( $lost, $can_keep ) {
+		$message  = 'Nothing was saved. This user can\'t save unfiltered HTML via MCP: ' . implode( ', ', array_keys( $lost ) ) . '. Leave it out, or ask a person to add it in WordPress. ';
+		$message .= $can_keep ? 'A block or value that already has it is kept if it is sent back unchanged.' : 'If it is there already, a person who may save it has to make this edit.';
 
 		return new WP_Error( 'unsafe_markup', $message );
 	}

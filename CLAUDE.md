@@ -16,6 +16,7 @@ includes/
 assets/css|js|svg      # Admin assets — plain CSS and IIFE-style JS, no bundler
 npm-scripts/           # CommonJS release tooling (version bumps, zip, branch slugs)
 .github/workflows/     # Lint, plugin-zip, prerelease, staging deploy, prerelease cleanup
+tests/                 # MCP ability tests, run inside WordPress — not shipped
 docs/ · plans/         # Wishlist and planning notes — not shipped
 ```
 
@@ -36,6 +37,12 @@ composer lint        # PHPCS
 composer lint-fix    # PHPCBF auto-fix
 npm run lint         # ESLint (assets/js, npm-scripts, eslint.config.mjs)
 npm run lint:fix     # ESLint auto-fix
+```
+
+After changing `includes/classes/MCP/`, also run the tests on a local site with MCP enabled:
+
+```bash
+wp eval-file wp-content/plugins/wordpress-tools/tests/run.php
 ```
 
 Husky runs `lint-staged` pre-commit and the full `npm run lint` + `composer lint` pre-push. CI runs both on every PR.
@@ -91,6 +98,8 @@ Content that isn't a setting (e.g. the 404 log table) hooks `wpt_settings_after_
 
 ### MCP Abilities
 `MCP/MCP.php` registers abilities on `wp_abilities_api_init` (gated on the MCP Adapter and WP 6.9's Abilities API being present, plus the `enable_mcp` setting). A new ability needs a `wp_register_ability()` block with `input_schema`, `output_schema`, a `check_*_permission` callback, an `execute_callback`, and `meta.annotations`. New capabilities must also be added to `Roles::get_role_definitions()` and to the `custom_capabilities` list in `phpcs.xml`.
+
+Anything an ability saves goes through `MCP/Markup.php` first, and post types and option names through `get_allowed_post()` / `is_blocked_option()`.
 
 ### Security
 - Escape all output: `esc_html()`, `esc_attr()`, `esc_url()`, `wp_kses_post()`.

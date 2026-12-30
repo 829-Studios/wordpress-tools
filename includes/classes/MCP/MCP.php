@@ -309,7 +309,7 @@ class MCP {
 			array(
 				'category'            => '829-tools',
 				'label'               => 'Update Menu',
-				'description'         => 'Updates a menu\'s name or location assignment. If items are provided they replace all existing items — call get-menu first to preserve existing ones.',
+				'description'         => 'Updates a menu\'s name or location assignment. If items are provided they replace all existing items — call get-menu first, and send back each item to keep with its id.',
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -327,7 +327,7 @@ class MCP {
 						),
 						'items'    => array(
 							'type'        => 'array',
-							'description' => 'Full replacement item list. Each item: title, url, type (custom/post_type/taxonomy), object, object_id, parent_id, position, target, classes.',
+							'description' => 'Full replacement item list. Each item: id (from get-menu, to keep that item and any field not sent), title, url, type (custom/post_type/taxonomy), object, object_id, parent_id, position, target, classes.',
 							'items'       => array( 'type' => 'object' ),
 						),
 					),
@@ -1954,11 +1954,12 @@ class MCP {
 	 * Whether MCP may read and write posts of a type: those with a page or an admin screen, not internal storage.
 	 *
 	 * @param  string $post_type Post type slug.
+	 * @param  bool   $is_acf    Whether only ACF fields are used. Menu items take them on the Menus screen.
 	 * @return bool
 	 */
-	private function is_allowed_post_type( $post_type ) {
+	private function is_allowed_post_type( $post_type, $is_acf = false ) {
 		$object  = get_post_type_object( $post_type );
-		$allowed = $object && ( $object->public || $object->show_ui );
+		$allowed = $object && ( $object->public || $object->show_ui || ( $is_acf && 'nav_menu_item' === $post_type ) );
 
 		/**
 		 * Filters whether MCP abilities may read and write posts of a type.
@@ -1974,9 +1975,10 @@ class MCP {
 	 *
 	 * @param  int  $id      Post ID.
 	 * @param  bool $is_read Whether it is only read. A revision can be read where its post can.
+	 * @param  bool $is_acf  Whether only ACF fields are used.
 	 * @return \WP_Post|WP_Error
 	 */
-	private function get_allowed_post( $id, $is_read = false ) {
+	private function get_allowed_post( $id, $is_read = false, $is_acf = false ) {
 		$post = $id ? get_post( $id ) : null;
 
 		if ( ! $post ) {
@@ -1985,7 +1987,7 @@ class MCP {
 
 		$post_type = $is_read && 'revision' === $post->post_type ? (string) get_post_type( $post->post_parent ) : $post->post_type;
 
-		return $this->is_allowed_post_type( $post_type ) ? $post : $this->get_post_type_error( $post_type );
+		return $this->is_allowed_post_type( $post_type, $is_acf ) ? $post : $this->get_post_type_error( $post_type );
 	}
 
 	/**
@@ -2182,7 +2184,7 @@ class MCP {
 			return new WP_Error( 'missing_name', 'Menu name is required.' );
 		}
 
-		$items = Markup::clean_value( $input['items'] ?? array() );
+		$items = $this->clean_menu_items( $input['items'] ?? array() );
 
 		if ( is_wp_error( $items ) ) {
 			return $items;
@@ -2199,7 +2201,13 @@ class MCP {
 		}
 
 		if ( ! empty( $items ) && is_array( $items ) ) {
-			$this->save_menu_items( $menu_id, $items );
+			$saved = $this->save_menu_items( $menu_id, $items );
+
+			if ( is_wp_error( $saved ) ) {
+				wp_delete_nav_menu( $menu_id );
+
+				return $saved;
+			}
 		}
 
 		return array( 'menu_id' => $menu_id );
@@ -2219,8 +2227,8 @@ class MCP {
 			return new WP_Error( 'not_found', 'Menu not found.' );
 		}
 
-		// Before the old items are deleted.
-		$items = Markup::clean_value( $input['items'] ?? null, $this->format_menu( $menu )['items'] );
+		$current = array_column( wp_get_nav_menu_items( $id ) ?: array(), null, 'ID' );
+		$items   = isset( $input['items'] ) ? $this->clean_menu_items( $input['items'], $current ) : null;
 
 		if ( is_wp_error( $items ) ) {
 			return $items;
@@ -2239,15 +2247,16 @@ class MCP {
 		}
 
 		if ( is_array( $items ) ) {
-			// Delete all existing items first, then re-create.
-			$existing = wp_get_nav_menu_items( $id );
-			if ( $existing ) {
-				foreach ( $existing as $item ) {
-					wp_delete_post( $item->ID, true );
-				}
+			$saved = $this->save_menu_items( $id, $items, $current );
+
+			if ( is_wp_error( $saved ) ) {
+				return $saved;
 			}
 
-			$this->save_menu_items( $id, $items );
+			// Last, so a failed save never leaves the menu without its items.
+			foreach ( array_diff( array_keys( $current ), $saved ) as $item_id ) {
+				wp_delete_post( $item_id, true );
+			}
 		}
 
 		return array( 'updated' => true );
@@ -2300,20 +2309,7 @@ class MCP {
 		$items     = array();
 
 		foreach ( $raw_items as $item ) {
-			$items[] = array(
-				'id'          => $item->ID,
-				'title'       => $item->title,
-				'url'         => $item->url,
-				'type'        => $item->type,
-				'object'      => $item->object,
-				'object_id'   => (int) $item->object_id,
-				'parent_id'   => (int) $item->menu_item_parent,
-				'position'    => (int) $item->menu_order,
-				'target'      => $item->target,
-				'classes'     => array_filter( (array) $item->classes ),
-				'description' => $item->description,
-				'attr_title'  => $item->attr_title,
-			);
+			$items[] = $this->format_menu_item( $item );
 		}
 
 		return array(
@@ -2323,6 +2319,30 @@ class MCP {
 			'count'     => $menu->count,
 			'locations' => $assigned,
 			'items'     => $items,
+		);
+	}
+
+	/**
+	 * Format a menu item as update-menu takes it.
+	 *
+	 * @param  \WP_Post $item Menu item.
+	 * @return array
+	 */
+	private function format_menu_item( $item ) {
+		return array(
+			'id'          => $item->ID,
+			'title'       => $item->title,
+			'url'         => $item->url,
+			'type'        => $item->type,
+			'object'      => $item->object,
+			'object_id'   => (int) $item->object_id,
+			'parent_id'   => (int) $item->menu_item_parent,
+			'position'    => (int) $item->menu_order,
+			'target'      => $item->target,
+			'classes'     => array_filter( (array) $item->classes ),
+			// Not $item->description, which is cut short and stripped of its markup.
+			'description' => trim( $item->post_content ),
+			'attr_title'  => $item->attr_title,
 		);
 	}
 
@@ -2339,37 +2359,104 @@ class MCP {
 	}
 
 	/**
-	 * Create menu items from an input array.
+	 * Check the text of menu items, before any of them is saved.
 	 *
-	 * Each item supports: title, url, type (custom/post_type/taxonomy),
+	 * @param  mixed      $items   Item definitions.
+	 * @param  \WP_Post[] $current The menu's current items, keyed by ID.
+	 * @return array|WP_Error
+	 */
+	private function clean_menu_items( $items, $current = array() ) {
+		$columns = array(
+			'title'       => 'post_title',
+			'description' => 'post_content',
+			'attr_title'  => 'post_excerpt',
+		);
+		$clean   = array();
+
+		foreach ( (array) $items as $item ) {
+			$item = (array) $item;
+			$kept = $current[ intval( $item['id'] ?? 0 ) ] ?? null;
+
+			// What isn't sent stays as it is, apart from the position, which follows the list.
+			if ( $kept ) {
+				$item += array_diff_key( $this->format_menu_item( $kept ), array( 'position' => 0 ) );
+			}
+
+			// An item with no title of its own shows its page's title. Keep it that way.
+			if ( $kept && '' === $kept->post_title && ( $item['title'] ?? '' ) === $kept->title && intval( $item['object_id'] ?? 0 ) === (int) $kept->object_id ) {
+				$item['title'] = '';
+			}
+
+			foreach ( $columns as $field => $column ) {
+				$text           = is_scalar( $item[ $field ] ?? null ) ? $item[ $field ] : '';
+				$item[ $field ] = Markup::clean_content( $text, $kept ? $kept->$column : '', 'title' === $field ? Markup::TITLE : Markup::POST );
+
+				if ( is_wp_error( $item[ $field ] ) ) {
+					return $item[ $field ];
+				}
+			}
+
+			$clean[] = $item;
+		}
+
+		return $clean;
+	}
+
+	/**
+	 * Save menu items from an input array. An item with the ID of a current item updates it, which keeps its custom fields.
+	 *
+	 * Each item supports: id, title, url, type (custom/post_type/taxonomy),
 	 * object, object_id, parent_id, position, target, classes, description, attr_title.
 	 *
-	 * @param int   $menu_id Menu term ID.
-	 * @param array $items   Array of item definitions.
+	 * @param  int        $menu_id Menu term ID.
+	 * @param  array      $items   Items from clean_menu_items().
+	 * @param  \WP_Post[] $current The menu's current items, keyed by ID.
+	 * @return int[]|WP_Error IDs of the saved items, keyed by the ID each was sent with where it had one.
 	 */
-	private function save_menu_items( $menu_id, $items ) {
+	private function save_menu_items( $menu_id, $items, $current = array() ) {
+		$saved = array();
+
 		foreach ( $items as $index => $item ) {
-			wp_update_nav_menu_item(
+			$sent_id = intval( $item['id'] ?? 0 );
+			$parent  = intval( $item['parent_id'] ?? 0 );
+			$kept    = isset( $saved[ $sent_id ] ) ? null : ( $current[ $sent_id ] ?? null );
+			$classes = $item['classes'] ?? '';
+			$item_id = wp_update_nav_menu_item(
 				$menu_id,
-				0,
+				$kept ? $sent_id : 0,
 				wp_slash(
 					array(
-						'menu-item-title'       => $item['title'] ?? '',
-						'menu-item-url'         => $item['url'] ?? '',
+						'menu-item-title'       => $item['title'],
+						'menu-item-url'         => (string) ( $item['url'] ?? '' ),
 						'menu-item-type'        => $item['type'] ?? 'custom',
 						'menu-item-object'      => $item['object'] ?? '',
 						'menu-item-object-id'   => intval( $item['object_id'] ?? 0 ),
-						'menu-item-parent-id'   => intval( $item['parent_id'] ?? 0 ),
+						// Items copied from another menu name a parent there.
+						'menu-item-parent-id'   => $saved[ $parent ] ?? $parent,
 						'menu-item-position'    => intval( $item['position'] ?? ( $index + 1 ) ),
 						'menu-item-target'      => $item['target'] ?? '',
-						'menu-item-classes'     => $item['classes'] ?? '',
-						'menu-item-description' => $item['description'] ?? '',
-						'menu-item-attr-title'  => $item['attr_title'] ?? '',
+						// get-menu gives a list, WordPress takes a string.
+						'menu-item-classes'     => implode( ' ', array_filter( (array) $classes, 'is_string' ) ),
+						'menu-item-xfn'         => $kept ? (string) $kept->xfn : '',
+						'menu-item-description' => $item['description'],
+						'menu-item-attr-title'  => $item['attr_title'],
 						'menu-item-status'      => 'publish',
 					)
 				)
 			);
+
+			if ( is_wp_error( $item_id ) ) {
+				return $item_id;
+			}
+
+			if ( $sent_id && ! isset( $saved[ $sent_id ] ) ) {
+				$saved[ $sent_id ] = $item_id;
+			} else {
+				$saved[ 'new-' . $index ] = $item_id;
+			}
 		}
+
+		return $saved;
 	}
 
 	/**
@@ -2424,6 +2511,13 @@ class MCP {
 
 			// Multisite critical.
 			'site_admins',
+
+			// Not options but cache keys, which get_option() answers with every autoloaded option.
+			'alloptions',
+			'notoptions',
+
+			// Read access to this site's data in the 829 dashboard.
+			'wpt_dashboard_api_key',
 		);
 
 		/**
@@ -2456,7 +2550,13 @@ class MCP {
 	private function blocked_option_prefixes() {
 		$prefixes = array(
 			'theme_mods_', // Per-theme customizer settings.
+			'wpt_mcp_', // Cached results, which may be another user's.
 		);
+
+		// This plugin's settings hold login and update rules, so the rule for the 829 Settings screen applies.
+		if ( ! Settings::instance()->can_access_settings() ) {
+			$prefixes[] = 'wpt_';
+		}
 
 		/**
 		 * Filters extra option name prefixes that MCP abilities can't read, write or delete.
@@ -2507,8 +2607,8 @@ class MCP {
 			return true;
 		}
 
-		// A group or repeater writes its sub fields too.
-		foreach ( $this->blocked_option_names() as $name ) {
+		// A group or repeater holds its sub fields too.
+		foreach ( array_merge( $this->blocked_option_names(), $this->blocked_option_prefixes() ) as $name ) {
 			if ( 0 === strpos( $name, $option . '_' ) ) {
 				return true;
 			}
@@ -2843,7 +2943,7 @@ class MCP {
 				continue;
 			}
 
-			$input[ $field ] = Markup::clean_content( $input[ $field ] );
+			$input[ $field ] = Markup::clean_content( $input[ $field ], '', 'title' === $field ? Markup::TITLE : Markup::POST );
 
 			if ( is_wp_error( $input[ $field ] ) ) {
 				return $input[ $field ];
@@ -3389,7 +3489,7 @@ class MCP {
 		// Accept "options" string or integer post IDs.
 		if ( 'options' !== $post_id ) {
 			$post_id = intval( $post_id );
-			$post    = $this->get_allowed_post( $post_id, true );
+			$post    = $this->get_allowed_post( $post_id, true, true );
 
 			if ( is_wp_error( $post ) ) {
 				return $post;
@@ -3435,7 +3535,7 @@ class MCP {
 
 		if ( 'options' !== $post_id ) {
 			$post_id = intval( $post_id );
-			$post    = $this->get_allowed_post( $post_id );
+			$post    = $this->get_allowed_post( $post_id, false, true );
 
 			if ( is_wp_error( $post ) ) {
 				return $post;
@@ -4020,6 +4120,11 @@ class MCP {
 
 		if ( 'any' === $post_type ) {
 			$post_type = array_values( array_filter( get_post_types( array( 'exclude_from_search' => false ) ), [ $this, 'is_allowed_post_type' ] ) );
+
+			// WP_Query reads an empty list as "post".
+			if ( ! $post_type ) {
+				return $this->get_post_type_error( 'any' );
+			}
 		} elseif ( ! $this->is_allowed_post_type( $post_type ) ) {
 			return $this->get_post_type_error( $post_type );
 		}
@@ -4301,7 +4406,7 @@ class MCP {
 				continue;
 			}
 
-			$input[ $name ] = Markup::clean_content( $input[ $name ], $post ? $post->$column : '' );
+			$input[ $name ] = Markup::clean_content( $input[ $name ], $post ? $post->$column : '', 'title' === $name ? Markup::TITLE : Markup::POST );
 
 			if ( is_wp_error( $input[ $name ] ) ) {
 				return $input[ $name ];
