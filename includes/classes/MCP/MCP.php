@@ -4256,6 +4256,12 @@ class MCP {
 		}
 
 		if ( count( $postarr ) > 1 ) {
+			$can_save = Markup::check_resave( $post );
+
+			if ( is_wp_error( $can_save ) ) {
+				return $can_save;
+			}
+
 			$result = wp_update_post( wp_slash( $postarr ), true );
 
 			if ( is_wp_error( $result ) ) {
@@ -4333,6 +4339,12 @@ class MCP {
 
 		if ( ! $this->current_user_can_manage_any_post() && get_current_user_id() !== (int) $post->post_author ) {
 			return new WP_Error( 'insufficient_permission', 'You do not have permission to edit this post.' );
+		}
+
+		$can_save = Markup::check_resave( $post );
+
+		if ( is_wp_error( $can_save ) ) {
+			return $can_save;
 		}
 
 		$valid = $this->validate_block_markup( $markup );

@@ -82,6 +82,29 @@ class Markup {
 	}
 
 	/**
+	 * Refuse to save a post again where WordPress would strip markup it already has, whichever field is changing.
+	 *
+	 * @param  \WP_Post $post Post about to be saved.
+	 * @return true|WP_Error
+	 */
+	public static function check_resave( $post ) {
+		if ( current_user_can( 'unfiltered_html' ) ) {
+			return true;
+		}
+
+		$removed = array();
+
+		self::filter( $post->post_content, $removed );
+		self::filter( $post->post_excerpt, $removed );
+
+		if ( ! $removed ) {
+			return true;
+		}
+
+		return new WP_Error( 'would_lose_markup', "Nothing was saved. Post {$post->ID} has markup that this user can't save, so WordPress would remove it: " . implode( ', ', array_keys( $removed ) ) . '. Ask a person to make this edit in WordPress.' );
+	}
+
+	/**
 	 * Check a value for a field, meta key or option, however deep. Strings the current value holds are kept.
 	 *
 	 * @param  mixed $value    New value.
